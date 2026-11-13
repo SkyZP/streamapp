@@ -45,7 +45,7 @@ HTML = r"""<!DOCTYPE html>
 html,body{height:100%}
 body{background:radial-gradient(1200px 600px at 10% -10%,#1a1440 0%,transparent 60%),radial-gradient(900px 500px at 110% 10%,#06303a 0%,transparent 55%),var(--bg);color:var(--text);font-family:"Segoe UI Variable","Segoe UI",Inter,system-ui,sans-serif;overflow:hidden;user-select:none}
 .app{display:flex;flex-direction:column;height:100vh}
-header{display:flex;align-items:center;gap:14px;padding:18px 26px;border-bottom:1px solid var(--border);background:rgba(18,21,28,.7);backdrop-filter:blur(10px)}
+header{display:flex;align-items:center;gap:14px;padding:18px 26px;border-bottom:1px solid var(--border);background:rgba(18,21,28,.7);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .brand{display:flex;align-items:center;gap:12px;flex:1}
 .logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(180deg,#5b6ef5,#1b1f3b);display:grid;place-items:center;box-shadow:0 6px 24px rgba(91,110,245,.4)}
 .logo svg{width:22px;height:22px;fill:#fff}
@@ -86,9 +86,9 @@ main::-webkit-scrollbar-thumb{background:#262c3b;border-radius:10px}
 .tile.missing .tile-meta{color:var(--danger)}
 .empty{display:grid;place-items:center;height:60vh;text-align:center;color:var(--muted)}
 .empty h2{color:var(--text);font-size:20px;margin-bottom:8px}
-.overlay{position:fixed;inset:0;background:rgba(5,7,10,.62);backdrop-filter:blur(6px);display:grid;place-items:center;opacity:0;visibility:hidden;transition:opacity .25s ease,visibility 0s linear .25s;z-index:50}
+.overlay{position:fixed;inset:0;background:rgba(5,7,10,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:grid;place-items:center;opacity:0;visibility:hidden;transition:opacity .25s ease,visibility 0s linear .25s;z-index:50}
 .overlay.open{opacity:1;visibility:visible;transition:opacity .25s ease,visibility 0s}
-.modal{width:min(480px,92vw);background:linear-gradient(170deg,#181c27,#12151c);border:1px solid var(--border);border-radius:22px;padding:26px;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 1px rgba(124,92,255,.12);transform:scale(.88) translateY(14px);opacity:0;transition:transform .3s cubic-bezier(.2,.9,.3,1.2),opacity .25s ease}
+.modal{width:min(480px,92vw);background:linear-gradient(170deg,#181c27,#12151c);border:1px solid var(--border);border-radius:22px;padding:26px;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 1px rgba(124,92,255,.12);transform:scale(.88) translateY(14px);opacity:0;transition:transform .3s cubic-bezier(.2,.9,.3,1.2),opacity .25s ease;max-height:92vh;overflow-y:auto}
 .overlay.open .modal{transform:none;opacity:1}
 .modal h2{font-size:19px;margin-bottom:20px}
 .field{margin-bottom:18px}
@@ -98,15 +98,15 @@ input[type=text],input[type=number]{width:100%;background:#0c0f15;border:1px sol
 input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(124,92,255,.2)}
 .file-path{flex:1;min-width:0;background:#0c0f15;border:1px solid var(--border);border-radius:12px;padding:11px 13px;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .file-path.set{color:var(--text)}
-.capture{width:100%;height:58px;border-radius:14px;background:#0c0f15;border:1.5px dashed #3a4258;color:var(--muted);font:700 18px "Cascadia Mono",Consolas,monospace;cursor:pointer;transition:all .2s ease}
+.capture{width:100%;height:54px;border-radius:14px;background:#0c0f15;border:1.5px dashed #3a4258;color:var(--muted);font:700 17px "Cascadia Mono",Consolas,monospace;cursor:pointer;transition:all .2s ease}
 .capture:hover{border-color:var(--accent)}
 .capture.set{color:var(--accent2);border-style:solid;border-color:var(--border)}
 .capture.listening{border-color:var(--accent2);color:var(--accent2);animation:pulse 1s ease-in-out infinite;font-size:14px}
-input[type=range]{flex:1;-webkit-appearance:none;height:6px;border-radius:6px;background:#262c3b;outline:none}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));cursor:pointer;box-shadow:0 0 12px rgba(124,92,255,.7);transition:transform .15s ease}
+input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:6px;border-radius:6px;background:#262c3b;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));cursor:pointer;box-shadow:0 0 12px rgba(124,92,255,.7);transition:transform .15s ease}
 input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.2)}
-.dur-num{width:92px!important;flex:none}
-.hint{font-size:12px;color:var(--muted);margin-top:7px}
+.dur-num{width:88px!important;flex:none;text-align:center}
+.hint{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.4}
 .actions{display:flex;gap:10px;margin-top:8px}
 .actions .btn{flex:1;justify-content:center;padding:13px}
 .actions .ghost{flex:0 0 auto}
@@ -151,14 +151,26 @@ input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.2)}
       <label>Dumbpad Key</label>
       <button class="capture" id="btnCapture">Click to bind a key</button>
     </div>
+    
+    <!-- TRIM DEPAN (START) -->
     <div class="field">
-      <label>Playback Duration (seconds)</label>
+      <label>Start Time / Potong Depan (seconds)</label>
       <div class="row">
-        <input type="range" id="inRange" min="0.1" max="10" step="0.1" value="10">
-        <input type="number" class="dur-num" id="inDur" min="0.1" step="0.1" value="10">
+        <input type="range" id="inStartRange" min="0" max="9.9" step="0.1" value="0">
+        <input type="number" class="dur-num" id="inStart" min="0" step="0.1" value="0">
       </div>
-      <div class="hint" id="durHint">Select a file to see its length.</div>
     </div>
+
+    <!-- TRIM BELAKANG (END) -->
+    <div class="field">
+      <label>End Time / Potong Belakang (seconds)</label>
+      <div class="row">
+        <input type="range" id="inEndRange" min="0.1" max="10" step="0.1" value="10">
+        <input type="number" class="dur-num" id="inEnd" min="0.1" step="0.1" value="10">
+      </div>
+      <div class="hint" id="durHint">Select a file to trim start & end.</div>
+    </div>
+
     <div class="actions">
       <button class="btn ghost" id="btnCancel">Cancel</button>
       <button class="btn danger hidden" id="btnDelete">Delete</button>
@@ -228,8 +240,20 @@ function render(){
     el.className = "tile" + (t.missing ? " missing" : "");
     el.dataset.id = t.id;
     el.style.animationDelay = (i * 25) + "ms";
-    const eff = t.length ? Math.min(t.duration || t.length, t.length) : (t.duration || 0);
-    const meta = t.missing ? "File missing" : fmt(eff) + (t.length && eff < t.length - 0.05 ? " / " + fmt(t.length) : "");
+    
+    const start = t.start || 0;
+    const end = t.end > 0 ? t.end : (t.duration > 0 ? t.duration : t.length);
+    const playDur = Math.max(0.1, end - start);
+    
+    let meta = "";
+    if(t.missing){
+      meta = "File missing";
+    } else if(start > 0.05 || (t.length > 0 && end < t.length - 0.05)){
+      meta = fmt(playDur) + " (" + fmt(start) + "–" + fmt(end) + ")";
+    } else {
+      meta = fmt(playDur);
+    }
+
     el.innerHTML =
       '<div class="tile-top"><div class="key' + (t.keyLabel ? "" : " none") + '">' + esc(t.keyLabel || "—") + '</div>' +
       '<div class="play" title="Preview"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div></div>' +
@@ -260,6 +284,15 @@ function onStopAll(){
   document.querySelectorAll(".tile.playing").forEach(e => e.classList.remove("playing"));
 }
 
+function updateTrimHint(){
+  if(draft.length > 0){
+    const activeDur = Math.max(0.1, draft.end - draft.start);
+    $("durHint").textContent = "Original: " + fmt(draft.length) + " · Playing: " + fmt(activeDur) + " (" + fmt(draft.start) + " to " + fmt(draft.end) + ")";
+  } else {
+    $("durHint").textContent = "Select a file to trim start & end.";
+  }
+}
+
 function updateFileUI(){
   const fp = $("filePath");
   if(draft.path){
@@ -271,12 +304,21 @@ function updateFileUI(){
     fp.classList.remove("set");
   }
   const max = draft.length > 0 ? draft.length : 10;
-  $("inRange").max = max;
-  $("inDur").max = max;
-  if(draft.duration > max || draft.duration <= 0) draft.duration = max;
-  $("inRange").value = draft.duration;
-  $("inDur").value = Math.round(draft.duration * 10) / 10;
-  $("durHint").textContent = draft.length > 0 ? "Clip length " + fmt(draft.length) + ". Playback stops at the chosen duration." : "Select a file to see its length.";
+  
+  $("inStartRange").max = Math.max(0, max - 0.1);
+  $("inStart").max = Math.max(0, max - 0.1);
+  $("inEndRange").max = max;
+  $("inEnd").max = max;
+
+  if(draft.end > max || draft.end <= 0) draft.end = max;
+  if(draft.start < 0 || draft.start >= draft.end) draft.start = 0;
+
+  $("inStartRange").value = draft.start;
+  $("inStart").value = Math.round(draft.start * 10) / 10;
+  $("inEndRange").value = draft.end;
+  $("inEnd").value = Math.round(draft.end * 10) / 10;
+  
+  updateTrimHint();
 }
 
 function updateKeyUI(){
@@ -294,12 +336,17 @@ function updateKeyUI(){
 function openModal(id){
   editingId = id || null;
   const t = id ? tiles.find(x => x.id === id) : null;
-  draft = t ? Object.assign({}, t) : {name:"", path:"", key:"", keyLabel:"", vk:0, duration:0, length:0};
+  if(t){
+    draft = Object.assign({}, t);
+    if(draft.start === undefined) draft.start = 0;
+    if(!draft.end || draft.end <= 0) draft.end = draft.duration > 0 ? draft.duration : draft.length;
+  } else {
+    draft = {name:"", path:"", key:"", keyLabel:"", vk:0, start:0, end:0, duration:0, length:0};
+  }
   $("modalTitle").textContent = t ? "Edit Sound" : "Add Sound";
   $("btnSave").textContent = t ? "Save" : "Add";
   $("btnDelete").classList.toggle("hidden", !t);
   $("inName").value = draft.name;
-  if(draft.duration <= 0) draft.duration = draft.length;
   updateFileUI();
   updateKeyUI();
   $("overlay").classList.add("open");
@@ -320,6 +367,8 @@ $("btnBrowse").onclick = async () => {
   if(r.error){ toast(r.error); return; }
   draft.path = r.path;
   draft.length = r.length;
+  draft.start = 0;
+  draft.end = r.length;
   draft.duration = r.length;
   if(!$("inName").value.trim()) $("inName").value = r.name;
   updateFileUI();
@@ -339,18 +388,44 @@ $("btnCapture").onclick = async () => {
   await api().start_capture();
 };
 
-$("inRange").addEventListener("input", e => {
-  draft.duration = parseFloat(e.target.value);
-  $("inDur").value = Math.round(draft.duration * 10) / 10;
+/* --- EVENT LISTENERS START TIME (POTONG DEPAN) --- */
+$("inStartRange").addEventListener("input", e => {
+  let v = parseFloat(e.target.value);
+  if(v >= draft.end - 0.1) v = Math.max(0, draft.end - 0.1);
+  draft.start = Math.round(v * 10) / 10;
+  $("inStartRange").value = draft.start;
+  $("inStart").value = draft.start;
+  updateTrimHint();
 });
 
-$("inDur").addEventListener("input", e => {
+$("inStart").addEventListener("input", e => {
+  let v = parseFloat(e.target.value);
+  if(isNaN(v) || v < 0) v = 0;
+  if(v >= draft.end - 0.1) v = Math.max(0, draft.end - 0.1);
+  draft.start = Math.round(v * 10) / 10;
+  $("inStartRange").value = draft.start;
+  updateTrimHint();
+});
+
+/* --- EVENT LISTENERS END TIME (POTONG BELAKANG) --- */
+$("inEndRange").addEventListener("input", e => {
+  let v = parseFloat(e.target.value);
+  if(v <= draft.start + 0.1) v = Math.min(draft.length || 10, draft.start + 0.1);
+  draft.end = Math.round(v * 10) / 10;
+  $("inEndRange").value = draft.end;
+  $("inEnd").value = draft.end;
+  updateTrimHint();
+});
+
+$("inEnd").addEventListener("input", e => {
   let v = parseFloat(e.target.value);
   if(isNaN(v) || v <= 0) return;
   const max = draft.length > 0 ? draft.length : Infinity;
   if(v > max) v = max;
-  draft.duration = v;
-  $("inRange").value = v;
+  if(v <= draft.start + 0.1) v = Math.min(max, draft.start + 0.1);
+  draft.end = Math.round(v * 10) / 10;
+  $("inEndRange").value = draft.end;
+  updateTrimHint();
 });
 
 $("btnSave").onclick = async () => {
@@ -358,6 +433,7 @@ $("btnSave").onclick = async () => {
   if(!draft.vk && !draft.key){ toast("Bind a Dumbpad key first"); return; }
   draft.name = $("inName").value.trim();
   draft.id = editingId;
+  draft.duration = Math.max(0.1, Math.round((draft.end - draft.start) * 10) / 10);
   const r = await api().save_tile(draft);
   if(r && r.error){ toast(r.error); return; }
   setTiles(r.tiles);
@@ -640,18 +716,27 @@ def probe_mci_length(path):
         mci_cmd("close %s" % alias)
 
 
-def play_mci_worker(path, duration, stop_event):
+def play_mci_worker(path, start_sec, end_sec, stop_event):
     alias = "ply_" + uuid.uuid4().hex[:12]
     safe_path = path.replace('"', "")
     err, _ = mci_cmd('open "%s" type mpegvideo alias %s' % (safe_path, alias))
     if err != 0:
         err, _ = mci_cmd('open "%s" alias %s' % (safe_path, alias))
     if err != 0:
-        return
+        return False
     try:
-        mci_cmd("play %s from 0" % alias)
+        mci_cmd("set %s time format milliseconds" % alias)
+        start_ms = max(0, int(start_sec * 1000))
+        end_ms = max(start_ms + 50, int(end_sec * 1000))
+        duration = (end_ms - start_ms) / 1000.0
+        
+        err_play, _ = mci_cmd("play %s from %d to %d" % (alias, start_ms, end_ms))
+        if err_play != 0:
+            mci_cmd("play %s from %d" % (alias, start_ms))
+            
         stop_event.wait(timeout=max(0.05, duration))
         mci_cmd("stop %s" % alias)
+        return True
     finally:
         mci_cmd("close %s" % alias)
 
@@ -728,6 +813,8 @@ def sanitize(raw):
         "key": str(raw.get("key", "")),
         "keyLabel": str(raw.get("keyLabel", "")),
         "vk": vk_val,
+        "start": 0.0,
+        "end": 0.0,
         "duration": 0.0,
     }
     if not tile["vk"]:
@@ -735,12 +822,25 @@ def sanitize(raw):
         if resolved:
             tile["vk"] = resolved
     try:
+        tile["start"] = max(0.0, float(raw.get("start", 0)))
+    except (TypeError, ValueError):
+        tile["start"] = 0.0
+    try:
+        tile["end"] = max(0.0, float(raw.get("end", 0)))
+    except (TypeError, ValueError):
+        tile["end"] = 0.0
+    try:
         tile["duration"] = max(0.0, float(raw.get("duration", 0)))
     except (TypeError, ValueError):
         tile["duration"] = 0.0
+
     refresh_tile(tile)
-    if tile["length"] > 0 and (tile["duration"] <= 0 or tile["duration"] > tile["length"]):
-        tile["duration"] = tile["length"]
+    if tile["length"] > 0:
+        if tile["end"] <= 0 or tile["end"] > tile["length"]:
+            tile["end"] = tile["duration"] if (0 < tile["duration"] <= tile["length"]) else tile["length"]
+        if tile["start"] >= tile["end"]:
+            tile["start"] = 0.0
+        tile["duration"] = round(tile["end"] - tile["start"], 3)
     return tile
 
 
@@ -763,30 +863,38 @@ def play_tile(tile):
     if prev_stop is not None:
         prev_stop.set()
 
-    snd = load_sound(path)
-    if snd is not None:
-        length = snd.get_length()
-        duration = tile["duration"] if tile["duration"] > 0 else length
-        duration = min(duration, length)
-        channel = snd.play(maxtime=int(duration * 1000))
-        if channel is not None:
-            state.channels[tile["id"]] = channel
-        push("onPlay(%s,%d)" % (json.dumps(tile["id"]), int(duration * 1000)))
-        return
-
     length = clip_length(path)
     if length <= 0:
         return
-    duration = tile["duration"] if tile["duration"] > 0 else length
-    duration = min(duration, length)
-    stop_event = threading.Event()
-    state.mci_stops[tile["id"]] = stop_event
-    threading.Thread(
-        target=play_mci_worker,
-        args=(path, duration, stop_event),
-        daemon=True,
-    ).start()
-    push("onPlay(%s,%d)" % (json.dumps(tile["id"]), int(duration * 1000)))
+
+    start_sec = max(0.0, float(tile.get("start", 0)))
+    end_sec = float(tile.get("end", 0))
+    if end_sec <= 0 or end_sec > length:
+        end_sec = float(tile.get("duration", 0)) if (0 < float(tile.get("duration", 0)) <= length) else length
+    if start_sec >= end_sec:
+        start_sec = 0.0
+
+    play_dur = max(0.05, end_sec - start_sec)
+
+    # Gunakan Windows MCI (mendukung trim depan/start & belakang/end untuk MP3/WAV/M4A/WMA)
+    if sys.platform == "win32":
+        stop_event = threading.Event()
+        state.mci_stops[tile["id"]] = stop_event
+        threading.Thread(
+            target=play_mci_worker,
+            args=(path, start_sec, end_sec, stop_event),
+            daemon=True,
+        ).start()
+        push("onPlay(%s,%d)" % (json.dumps(tile["id"]), int(play_dur * 1000)))
+        return
+
+    # Fallback pygame untuk non-Windows
+    snd = load_sound(path)
+    if snd is not None:
+        channel = snd.play(maxtime=int(play_dur * 1000))
+        if channel is not None:
+            state.channels[tile["id"]] = channel
+        push("onPlay(%s,%d)" % (json.dumps(tile["id"]), int(play_dur * 1000)))
 
 
 def first_path(result):
@@ -907,7 +1015,7 @@ class Api:
             path += ".json"
         try:
             export = [
-                {k: t[k] for k in ("id", "name", "path", "key", "keyLabel", "vk", "duration")}
+                {k: t[k] for k in ("id", "name", "path", "key", "keyLabel", "vk", "start", "end", "duration")}
                 for t in state.tiles
             ]
             with open(path, "w", encoding="utf-8") as f:
