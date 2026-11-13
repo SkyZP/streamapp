@@ -1,11 +1,13 @@
 import ctypes
 import ctypes.wintypes
 import inspect
+import io
 import json
 import os
 import sys
 import threading
 import uuid
+import wave
 
 import pygame
 import webview
@@ -185,7 +187,7 @@ function toast(msg){
   t.textContent = msg;
   t.classList.add("show");
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => t.classList.remove("show"), 2400);
+  toast.t = setTimeout(() => t.classList.remove("show"), 2600);
 }
 
 function esc(s){
@@ -317,6 +319,7 @@ $("overlay").addEventListener("mousedown", e => { if(e.target === $("overlay")) 
 $("btnBrowse").onclick = async () => {
   const r = await api().pick_file();
   if(!r) return;
+  if(r.error){ toast(r.error); return; }
   draft.path = r.path;
   draft.length = r.length;
   draft.duration = r.length;
@@ -593,19 +596,70 @@ def init_audio():
     pygame.mixer.set_num_channels(48)
 
 
+def hydrate_file(path):
+    if not path or not os.path.isfile(path):
+        return False
+    try:
+        with open(path, "rb") as f:
+            f.read(64)
+        return True
+    except Exception:
+        return False
+
+
+def decode_with_av(path):
+    try:
+        import av
+    except Exception:
+        return None
+    try:
+        buf = io.BytesIO()
+        with av.open(path) as container:
+            stream = next((s for s in container.streams if s.type == "audio"), None)
+            if stream is None:
+                return None
+            resampler = av.AudioResampler(format="s16", layout="stereo", rate=44100)
+            with wave.open(buf, "wb") as wf:
+                wf.setnchannels(2)
+                wf.setsampwidth(2)
+                wf.setframerate(44100)
+                for frame in container.decode(stream):
+                    for out_frame in resampler.resample(frame):
+                        raw = bytes(out_frame.planes[0])[:out_frame.samples * 4]
+                        if raw:
+                            wf.writeframes(raw)
+                for out_frame in resampler.resample(None):
+                    raw = bytes(out_frame.planes[0])[:out_frame.samples * 4]
+                    if raw:
+                        wf.writeframes(raw)
+        if buf.tell() <= 44:
+            return None
+        buf.seek(0)
+        return pygame.mixer.Sound(buf)
+    except Exception:
+        return None
+
+
 def load_sound(path):
+    if not hydrate_file(path):
+        return None
     cached = state.sounds.get(path)
     if cached is not None:
         return cached
+    snd = None
     try:
         snd = pygame.mixer.Sound(path)
     except Exception:
-        return None
-    state.sounds[path] = snd
+        snd = decode_with_av(path)
+    if snd is not None:
+        state.sounds[path] = snd
     return snd
 
 
 def clip_length(path):
+    if not hydrate_file(path):
+        state.sounds.pop(path, None)
+        return 0.0
     snd = load_sound(path)
     return round(snd.get_length(), 3) if snd else 0.0
 
@@ -718,14 +772,14 @@ class Api:
         result = state.window.create_file_dialog(
             dialog_type("OPEN"),
             allow_multiple=False,
-            file_types=("Audio Files (*.mp3;*.wav;*.ogg;*.flac)", "All files (*.*)"),
+            file_types=("Audio Files (*.mp3;*.wav;*.ogg;*.flac;*.m4a;*.aac;*.wma)", "All files (*.*)"),
         )
         path = first_path(result)
         if not path:
             return None
         length = clip_length(path)
         if length <= 0:
-            return None
+            return {"error": "Unsupported or unreadable audio file"}
         return {
             "path": path,
             "length": length,
