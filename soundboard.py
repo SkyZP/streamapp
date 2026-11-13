@@ -511,6 +511,7 @@ def set_app_id():
 
 
 def apply_window_icon(window):
+    """Apply icon ke window tanpa trigger SmartScreen"""
     if sys.platform != "win32" or not ICON_PATH or window is None:
         return
     try:
