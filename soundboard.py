@@ -1,11 +1,13 @@
 import ctypes
 import ctypes.wintypes
 import inspect
+import io
 import json
 import os
 import sys
 import threading
 import uuid
+import wave
 
 import pygame
 import webview
@@ -489,9 +491,7 @@ class State:
     def __init__(self):
         self.tiles = []
         self.sounds = {}
-        self.mci_lengths = {}
         self.channels = {}
-        self.mci_stops = {}
         self.capturing = False
         self.lock = threading.RLock()
         self.window = None
@@ -591,12 +591,9 @@ def hotkey_worker():
 
 
 def init_audio():
-    try:
-        pygame.mixer.pre_init(44100, -16, 2, 512)
-        pygame.mixer.init()
-        pygame.mixer.set_num_channels(48)
-    except Exception:
-        pass
+    pygame.mixer.pre_init(44100, -16, 2, 512)
+    pygame.mixer.init()
+    pygame.mixer.set_num_channels(48)
 
 
 def hydrate_file(path):
@@ -610,50 +607,37 @@ def hydrate_file(path):
         return False
 
 
-def mci_cmd(cmd):
-    if sys.platform != "win32":
-        return -1, ""
-    buf = ctypes.create_unicode_buffer(512)
-    err = ctypes.windll.winmm.mciSendStringW(cmd, buf, 511, None)
-    return err, buf.value
-
-
-def probe_mci_length(path):
-    if sys.platform != "win32" or not hydrate_file(path):
-        return 0.0
-    alias = "prb_" + uuid.uuid4().hex[:12]
-    safe_path = path.replace('"', "")
-    err, _ = mci_cmd('open "%s" type mpegvideo alias %s' % (safe_path, alias))
-    if err != 0:
-        err, _ = mci_cmd('open "%s" alias %s' % (safe_path, alias))
-    if err != 0:
-        return 0.0
+def decode_with_av(path):
     try:
-        mci_cmd("set %s time format milliseconds" % alias)
-        err_len, val = mci_cmd("status %s length" % alias)
-        if err_len == 0 and val.strip().isdigit():
-            ms = int(val.strip())
-            if ms > 0:
-                return round(ms / 1000.0, 3)
-        return 5.0
-    finally:
-        mci_cmd("close %s" % alias)
-
-
-def play_mci_worker(path, duration, stop_event):
-    alias = "ply_" + uuid.uuid4().hex[:12]
-    safe_path = path.replace('"', "")
-    err, _ = mci_cmd('open "%s" type mpegvideo alias %s' % (safe_path, alias))
-    if err != 0:
-        err, _ = mci_cmd('open "%s" alias %s' % (safe_path, alias))
-    if err != 0:
-        return
+        import av
+    except Exception:
+        return None
     try:
-        mci_cmd("play %s from 0" % alias)
-        stop_event.wait(timeout=max(0.05, duration))
-        mci_cmd("stop %s" % alias)
-    finally:
-        mci_cmd("close %s" % alias)
+        buf = io.BytesIO()
+        with av.open(path) as container:
+            stream = next((s for s in container.streams if s.type == "audio"), None)
+            if stream is None:
+                return None
+            resampler = av.AudioResampler(format="s16", layout="stereo", rate=44100)
+            with wave.open(buf, "wb") as wf:
+                wf.setnchannels(2)
+                wf.setsampwidth(2)
+                wf.setframerate(44100)
+                for frame in container.decode(stream):
+                    for out_frame in resampler.resample(frame):
+                        raw = bytes(out_frame.planes[0])[:out_frame.samples * 4]
+                        if raw:
+                            wf.writeframes(raw)
+                for out_frame in resampler.resample(None):
+                    raw = bytes(out_frame.planes[0])[:out_frame.samples * 4]
+                    if raw:
+                        wf.writeframes(raw)
+        if buf.tell() <= 44:
+            return None
+        buf.seek(0)
+        return pygame.mixer.Sound(buf)
+    except Exception:
+        return None
 
 
 def load_sound(path):
@@ -662,30 +646,22 @@ def load_sound(path):
     cached = state.sounds.get(path)
     if cached is not None:
         return cached
+    snd = None
     try:
         snd = pygame.mixer.Sound(path)
-        state.sounds[path] = snd
-        return snd
     except Exception:
-        return None
+        snd = decode_with_av(path)
+    if snd is not None:
+        state.sounds[path] = snd
+    return snd
 
 
 def clip_length(path):
     if not hydrate_file(path):
         state.sounds.pop(path, None)
-        state.mci_lengths.pop(path, None)
         return 0.0
     snd = load_sound(path)
-    if snd is not None:
-        return round(snd.get_length(), 3)
-    cached_mci = state.mci_lengths.get(path)
-    if cached_mci is not None and cached_mci > 0:
-        return cached_mci
-    mci_len = probe_mci_length(path)
-    if mci_len > 0:
-        state.mci_lengths[path] = mci_len
-        return mci_len
-    return 0.0
+    return round(snd.get_length(), 3) if snd else 0.0
 
 
 def refresh_tile(tile):
@@ -755,37 +731,18 @@ def push(js):
 
 
 def play_tile(tile):
-    path = tile["path"]
+    snd = load_sound(tile["path"])
+    if snd is None:
+        return
+    length = snd.get_length()
+    duration = tile["duration"] if tile["duration"] > 0 else length
+    duration = min(duration, length)
     previous = state.channels.pop(tile["id"], None)
     if previous is not None:
         previous.stop()
-    prev_stop = state.mci_stops.pop(tile["id"], None)
-    if prev_stop is not None:
-        prev_stop.set()
-
-    snd = load_sound(path)
-    if snd is not None:
-        length = snd.get_length()
-        duration = tile["duration"] if tile["duration"] > 0 else length
-        duration = min(duration, length)
-        channel = snd.play(maxtime=int(duration * 1000))
-        if channel is not None:
-            state.channels[tile["id"]] = channel
-        push("onPlay(%s,%d)" % (json.dumps(tile["id"]), int(duration * 1000)))
-        return
-
-    length = clip_length(path)
-    if length <= 0:
-        return
-    duration = tile["duration"] if tile["duration"] > 0 else length
-    duration = min(duration, length)
-    stop_event = threading.Event()
-    state.mci_stops[tile["id"]] = stop_event
-    threading.Thread(
-        target=play_mci_worker,
-        args=(path, duration, stop_event),
-        daemon=True,
-    ).start()
+    channel = snd.play(maxtime=int(duration * 1000))
+    if channel is not None:
+        state.channels[tile["id"]] = channel
     push("onPlay(%s,%d)" % (json.dumps(tile["id"]), int(duration * 1000)))
 
 
@@ -868,9 +825,6 @@ class Api:
             channel = state.channels.pop(tile_id, None)
             if channel is not None:
                 channel.stop()
-            stop_ev = state.mci_stops.pop(tile_id, None)
-            if stop_ev is not None:
-                stop_ev.set()
             persist()
         trigger_hotkey_sync()
         return {"tiles": state.tiles}
@@ -883,14 +837,8 @@ class Api:
         return True
 
     def stop_all(self):
-        try:
-            pygame.mixer.stop()
-        except Exception:
-            pass
+        pygame.mixer.stop()
         state.channels.clear()
-        for stop_ev in list(state.mci_stops.values()):
-            stop_ev.set()
-        state.mci_stops.clear()
         push("onStopAll()")
         return True
 
@@ -935,9 +883,6 @@ class Api:
         with state.lock:
             state.tiles = tiles
             state.channels.clear()
-            for stop_ev in list(state.mci_stops.values()):
-                stop_ev.set()
-            state.mci_stops.clear()
             persist()
         trigger_hotkey_sync()
         return {"ok": True, "tiles": state.tiles}
@@ -965,10 +910,7 @@ def main():
     webview.start(**start_kwargs)
     stop_hotkeys()
     hk_thread.join(timeout=1.0)
-    try:
-        pygame.mixer.quit()
-    except Exception:
-        pass
+    pygame.mixer.quit()
 
 
 if __name__ == "__main__":
