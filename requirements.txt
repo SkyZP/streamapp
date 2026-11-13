@@ -1,0 +1,4 @@
+pywebview
+pygame
+pynput
+pyinstaller
