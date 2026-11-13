@@ -1,5 +1,6 @@
 pywebview
 pygame
 pillow
-pyinstaller-versionfile
-pyinstaller
+nuitka
+zstandard
+ordered-set
