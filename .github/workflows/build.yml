@@ -16,58 +16,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      
       - run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install --no-binary pyinstaller pyinstaller
-      
       - run: |
           python -c "from PIL import Image; img = Image.open('icon.ico').convert('RGBA'); img.save('app_icon.ico', format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
           python -c "import pyinstaller_versionfile; pyinstaller_versionfile.create_versionfile(output_file='version_info.txt', version='1.0.0.0', company_name='Dumbpad Audio', file_description='Dumbpad Soundboard Utility', internal_name='DumbpadSoundboard', legal_copyright='Copyright 2026', original_filename='DumbpadSoundboard.exe', product_name='Dumbpad Soundboard')"
-      
+          python -c "open('DumbpadSoundboard.manifest', 'w', encoding='utf-8').write('<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\" xmlns:asmv3=\"urn:schemas-microsoft-com:asm.v3\"><assemblyIdentity version=\"1.0.0.0\" processorArchitecture=\"amd64\" name=\"Dumbpad.Soundboard.Utility\" type=\"win32\"/><description>Dumbpad Soundboard Utility</description><dependency><dependentAssembly><assemblyIdentity type=\"win32\" name=\"Microsoft.Windows.Common-Controls\" version=\"6.0.0.0\" processorArchitecture=\"amd64\" publicKeyToken=\"6595b64144ccf1df\" language=\"*\"/></dependentAssembly></dependency><compatibility xmlns=\"urn:schemas-microsoft-com:compatibility.v1\"><application><supportedOS Id=\"{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}\"/></application></compatibility><asmv3:application><asmv3:windowsSettings xmlns=\"http://schemas.microsoft.com/SMI/2005/WindowsSettings\"><dpiAware>true</dpiAware></asmv3:windowsSettings></asmv3:application></assembly>')"
       - run: |
-          python -c "
-import os
-manifest = '''<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>
-<assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\">
-  <assemblyIdentity
-    version=\"1.0.0.0\"
-    processorArchitecture=\"amd64\"
-    name=\"Dumbpad.Soundboard.Utility\"
-    type=\"win32\"
-  />
-  <description>Dumbpad Soundboard Utility</description>
-  <dependency>
-    <dependentAssembly>
-      <assemblyIdentity
-        type=\"win32\"
-        name=\"Microsoft.Windows.Common-Controls\"
-        version=\"6.0.0.0\"
-        processorArchitecture=\"amd64\"
-        publicKeyToken=\"6595b64144ccf1df\"
-        language=\"*\"
-      />
-    </dependentAssembly>
-  </dependency>
-  <compatibility xmlns=\"urn:schemas-microsoft-com:compatibility.v1\">
-    <application>
-      <os majorVersion=\"10\" minorVersion=\"0\" buildNumber=\"22000\" sp=\"0\"/>
-    </application>
-  </compatibility>
-  <asmv3:application xmlns:asmv3=\"urn:schemas-microsoft-com:asm.v3\">
-    <asmv3:windowsSettings xmlns=\"http://schemas.microsoft.com/SMI/WindowsSettings\">
-      <dpiAware>true</dpiAware>
-    </asmv3:windowsSettings>
-  </asmv3:application>
-</assembly>'''
-with open('DumbpadSoundboard.manifest', 'w', encoding='utf-8') as f:
-    f.write(manifest)
-          "
-      
-      - run: |
-          pyinstaller --onefile --noconsole --noupx --collect-all av --icon=app_icon.ico --add-data "app_icon.ico;." --version-file=version_info.txt --manifest=DumbpadSoundboard.manifest --name DumbpadSoundboard --strip --exclude-module=matplotlib --exclude-module=numpy --exclude-module=scipy soundboard.py
-      
+          pyinstaller --onefile --noconsole --noupx --collect-all av --icon=app_icon.ico --add-data "app_icon.ico;." --version-file=version_info.txt --manifest=DumbpadSoundboard.manifest --name DumbpadSoundboard --exclude-module=matplotlib --exclude-module=scipy soundboard.py
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
