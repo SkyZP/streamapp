@@ -22,7 +22,7 @@ jobs:
       - run: |
           python -c "from PIL import Image; img = Image.open('icon.ico').convert('RGBA'); img.save('app_icon.ico', format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
       - run: |
-          python -m nuitka --standalone --onefile --windows-console-mode=disable --windows-icon-from-ico=app_icon.ico --include-data-files=app_icon.ico=app_icon.ico --include-package=webview --include-package-data=webview --include-package=clr_loader --include-package=pythonnet --include-package-data=pythonnet --include-package=pygame --include-package-data=pygame --windows-company-name="Dumbpad Audio" --windows-product-name="Dumbpad Soundboard" --windows-file-version=1.0.0.0 --windows-product-version=1.0.0.0 --windows-file-description="Dumbpad Soundboard Utility" --assume-yes-for-downloads --output-dir=dist --output-filename=DumbpadSoundboard.exe soundboard.py
+          python -m nuitka --standalone --onefile --windows-console-mode=disable --windows-icon-from-ico=app_icon.ico --include-data-files=app_icon.ico=app_icon.ico --include-package=clr_loader --include-package-data=clr_loader --include-package=pythonnet --include-package-data=pythonnet --include-package=pygame --include-package-data=pygame --windows-company-name="Dumbpad Audio" --windows-product-name="Dumbpad Soundboard" --windows-file-version=1.0.0.0 --windows-product-version=1.0.0.0 --windows-file-description="Dumbpad Soundboard Utility" --assume-yes-for-downloads --output-dir=dist --output-filename=DumbpadSoundboard.exe soundboard.py
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
