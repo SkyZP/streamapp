@@ -1,4 +1,5 @@
 pywebview
 pygame
-pynput
+pillow
+pyinstaller-versionfile
 pyinstaller
