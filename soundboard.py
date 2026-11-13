@@ -10,8 +10,8 @@ import uuid
 import pygame
 import webview
 
-APP_DIR = os.path.dirname(os.path.abspath(sys.argv[0]))
-RES_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+APP_DIR = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)
 DATA_PATH = os.path.join(APP_DIR, "soundboard_data.json")
 
 
@@ -591,9 +591,12 @@ def hotkey_worker():
 
 
 def init_audio():
-    pygame.mixer.pre_init(44100, -16, 2, 512)
-    pygame.mixer.init()
-    pygame.mixer.set_num_channels(48)
+    try:
+        pygame.mixer.pre_init(44100, -16, 2, 512)
+        pygame.mixer.init()
+        pygame.mixer.set_num_channels(48)
+    except Exception:
+        pass
 
 
 def hydrate_file(path):
@@ -668,6 +671,10 @@ def load_sound(path):
 
 
 def clip_length(path):
+    if not hydrate_file(path):
+        state.sounds.pop(path, None)
+        state.mci_lengths.pop(path, None)
+        return 0.0
     snd = load_sound(path)
     if snd is not None:
         return round(snd.get_length(), 3)
@@ -876,7 +883,10 @@ class Api:
         return True
 
     def stop_all(self):
-        pygame.mixer.stop()
+        try:
+            pygame.mixer.stop()
+        except Exception:
+            pass
         state.channels.clear()
         for stop_ev in list(state.mci_stops.values()):
             stop_ev.set()
@@ -955,7 +965,10 @@ def main():
     webview.start(**start_kwargs)
     stop_hotkeys()
     hk_thread.join(timeout=1.0)
-    pygame.mixer.quit()
+    try:
+        pygame.mixer.quit()
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":
