@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import threading
+import time
 import uuid
 
 import pygame
@@ -248,7 +249,7 @@ function render(){
     let meta = "";
     if(t.missing){
       meta = "File missing";
-    } else if(start > 0.05 || (t.length > 0 && end < t.length - 0.05)){
+    } else if(start > 0.05 || (t.length > 0 && end < t.length - 0.08)){
       meta = fmt(playDur) + " (" + fmt(start) + "–" + fmt(end) + ")";
     } else {
       meta = fmt(playDur);
@@ -277,6 +278,12 @@ function onPlay(id, ms){
   void el.offsetWidth;
   el.classList.add("playing");
   timers[id] = setTimeout(() => el.classList.remove("playing"), ms);
+}
+
+function onStop(id){
+  clearTimeout(timers[id]);
+  const el = document.querySelector('.tile[data-id="' + id + '"]');
+  if(el) el.classList.remove("playing");
 }
 
 function onStopAll(){
@@ -433,7 +440,11 @@ $("btnSave").onclick = async () => {
   if(!draft.vk && !draft.key){ toast("Bind a Dumbpad key first"); return; }
   draft.name = $("inName").value.trim();
   draft.id = editingId;
-  draft.duration = Math.max(0.1, Math.round((draft.end - draft.start) * 10) / 10);
+  // Jika End sama dengan panjang file asli, simpan persis agar tidak terpotong di akhir
+  if(draft.length > 0 && Math.abs(draft.end - draft.length) < 0.08){
+    draft.end = draft.length;
+  }
+  draft.duration = Math.max(0.1, Math.round((draft.end - draft.start) * 1000) / 1000);
   const r = await api().save_tile(draft);
   if(r && r.error){ toast(r.error); return; }
   setTiles(r.tiles);
@@ -716,7 +727,7 @@ def probe_mci_length(path):
         mci_cmd("close %s" % alias)
 
 
-def play_mci_worker(path, start_sec, end_sec, stop_event):
+def play_mci_worker(tile_id, path, start_sec, end_sec, full_length, stop_event):
     alias = "ply_" + uuid.uuid4().hex[:12]
     safe_path = path.replace('"', "")
     err, _ = mci_cmd('open "%s" type mpegvideo alias %s' % (safe_path, alias))
@@ -726,16 +737,29 @@ def play_mci_worker(path, start_sec, end_sec, stop_event):
         return False
     try:
         mci_cmd("set %s time format milliseconds" % alias)
-        start_ms = max(0, int(start_sec * 1000))
-        end_ms = max(start_ms + 50, int(end_sec * 1000))
-        duration = (end_ms - start_ms) / 1000.0
-        
-        err_play, _ = mci_cmd("play %s from %d to %d" % (alias, start_ms, end_ms))
-        if err_play != 0:
+        start_ms = max(0, int(round(start_sec * 1000)))
+        is_trimmed_end = (full_length > 0) and (end_sec < full_length - 0.08)
+
+        if is_trimmed_end:
+            end_ms = max(start_ms + 50, int(round(end_sec * 1000)))
+            duration = (end_ms - start_ms) / 1000.0
+            err_play, _ = mci_cmd("play %s from %d to %d" % (alias, start_ms, end_ms))
+            if err_play != 0:
+                mci_cmd("play %s from %d" % (alias, start_ms))
+            stop_event.wait(timeout=max(0.05, duration))
+        else:
+            # Putar penuh sampai akhir file tanpa memotong bagian belakang
             mci_cmd("play %s from %d" % (alias, start_ms))
-            
-        stop_event.wait(timeout=max(0.05, duration))
+            max_wait = max(0.5, (full_length - start_sec) + 1.5)
+            deadline = time.monotonic() + max_wait
+            while not stop_event.is_set() and time.monotonic() < deadline:
+                err_st, mode = mci_cmd("status %s mode" % alias)
+                if err_st == 0 and mode.strip().lower() == "stopped":
+                    break
+                stop_event.wait(timeout=0.05)
+
         mci_cmd("stop %s" % alias)
+        push("onStop(%s)" % json.dumps(tile_id))
         return True
     finally:
         mci_cmd("close %s" % alias)
@@ -760,16 +784,17 @@ def clip_length(path):
         state.sounds.pop(path, None)
         state.mci_lengths.pop(path, None)
         return 0.0
+    if sys.platform == "win32":
+        cached_mci = state.mci_lengths.get(path)
+        if cached_mci is not None and cached_mci > 0:
+            return cached_mci
+        mci_len = probe_mci_length(path)
+        if mci_len > 0:
+            state.mci_lengths[path] = mci_len
+            return mci_len
     snd = load_sound(path)
     if snd is not None:
         return round(snd.get_length(), 3)
-    cached_mci = state.mci_lengths.get(path)
-    if cached_mci is not None and cached_mci > 0:
-        return cached_mci
-    mci_len = probe_mci_length(path)
-    if mci_len > 0:
-        state.mci_lengths[path] = mci_len
-        return mci_len
     return 0.0
 
 
@@ -836,8 +861,8 @@ def sanitize(raw):
 
     refresh_tile(tile)
     if tile["length"] > 0:
-        if tile["end"] <= 0 or tile["end"] > tile["length"]:
-            tile["end"] = tile["duration"] if (0 < tile["duration"] <= tile["length"]) else tile["length"]
+        if tile["end"] <= 0 or tile["end"] > tile["length"] or abs(tile["end"] - tile["length"]) < 0.08:
+            tile["end"] = tile["length"]
         if tile["start"] >= tile["end"]:
             tile["start"] = 0.0
         tile["duration"] = round(tile["end"] - tile["start"], 3)
@@ -869,26 +894,24 @@ def play_tile(tile):
 
     start_sec = max(0.0, float(tile.get("start", 0)))
     end_sec = float(tile.get("end", 0))
-    if end_sec <= 0 or end_sec > length:
-        end_sec = float(tile.get("duration", 0)) if (0 < float(tile.get("duration", 0)) <= length) else length
+    if end_sec <= 0 or end_sec > length or abs(end_sec - length) < 0.08:
+        end_sec = length
     if start_sec >= end_sec:
         start_sec = 0.0
 
     play_dur = max(0.05, end_sec - start_sec)
 
-    # Gunakan Windows MCI (mendukung trim depan/start & belakang/end untuk MP3/WAV/M4A/WMA)
     if sys.platform == "win32":
         stop_event = threading.Event()
         state.mci_stops[tile["id"]] = stop_event
         threading.Thread(
             target=play_mci_worker,
-            args=(path, start_sec, end_sec, stop_event),
+            args=(tile["id"], path, start_sec, end_sec, length, stop_event),
             daemon=True,
         ).start()
-        push("onPlay(%s,%d)" % (json.dumps(tile["id"]), int(play_dur * 1000)))
+        push("onPlay(%s,%d)" % (json.dumps(tile["id"]), int((play_dur + 0.3) * 1000)))
         return
 
-    # Fallback pygame untuk non-Windows
     snd = load_sound(path)
     if snd is not None:
         channel = snd.play(maxtime=int(play_dur * 1000))
