@@ -1,15 +1,34 @@
+import ctypes
+import ctypes.wintypes
+import inspect
+import json
 import os
 import sys
-import json
-import uuid
 import threading
+import uuid
 
 import pygame
 import webview
-from pynput import keyboard
 
 APP_DIR = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)
 DATA_PATH = os.path.join(APP_DIR, "soundboard_data.json")
+
+
+def find_icon():
+    for name in ("app_icon.ico", "icon.ico"):
+        candidate = os.path.join(RES_DIR, name)
+        if os.path.exists(candidate):
+            return candidate
+    return None
+
+
+ICON_PATH = find_icon()
+
+WM_HOTKEY = 0x0312
+WM_APP_SYNC = 0x8001
+WM_QUIT = 0x0012
+MOD_NOREPEAT = 0x4000
 
 HTML = r"""<!DOCTYPE html>
 <html lang="en">
@@ -28,8 +47,8 @@ body{background:radial-gradient(1200px 600px at 10% -10%,#1a1440 0%,transparent 
 .app{display:flex;flex-direction:column;height:100vh}
 header{display:flex;align-items:center;gap:14px;padding:18px 26px;border-bottom:1px solid var(--border);background:rgba(18,21,28,.7);backdrop-filter:blur(10px)}
 .brand{display:flex;align-items:center;gap:12px;flex:1}
-.logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;box-shadow:0 6px 24px rgba(124,92,255,.45)}
-.logo svg{width:20px;height:20px;fill:#fff}
+.logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(180deg,#5b6ef5,#1b1f3b);display:grid;place-items:center;box-shadow:0 6px 24px rgba(91,110,245,.4)}
+.logo svg{width:22px;height:22px;fill:#fff}
 .brand h1{font-size:18px;font-weight:700;letter-spacing:.2px}
 .brand p{font-size:12px;color:var(--muted);margin-top:2px}
 .btn{border:1px solid var(--border);background:var(--tile);color:var(--text);padding:10px 16px;border-radius:12px;font:600 13px inherit;font-family:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:transform .12s ease,background .2s ease,border-color .2s ease,box-shadow .2s ease}
@@ -100,7 +119,7 @@ input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.2)}
 <div class="app">
   <header>
     <div class="brand">
-      <div class="logo"><svg viewBox="0 0 24 24"><path d="M3 10v4h4l5 4V6L7 10H3zm13.5 2a4.5 4.5 0 0 0-2.5-4.03v8.05A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z"/></svg></div>
+      <div class="logo"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg></div>
       <div><h1>Dumbpad Soundboard</h1><p id="count">0 sounds</p></div>
     </div>
     <button class="btn" id="btnStop"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>Stop All</button>
@@ -173,6 +192,32 @@ function esc(s){
   return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 
+function describeEventKey(e){
+  const vk = e.keyCode || e.which || 0;
+  if(!vk || [16,17,18,91,92].includes(vk)) return null;
+  const code = e.code || "";
+  if(code.startsWith("Numpad")){
+    const suffix = code.slice(6);
+    const map = {Multiply:"*",Add:"+",Subtract:"-",Decimal:".",Divide:"/",Enter:"Enter"};
+    const tail = map[suffix] || suffix;
+    return {vk, key: "num" + tail.toLowerCase(), label: "Num " + tail};
+  }
+  if(code.startsWith("Digit")){
+    const d = code.slice(5);
+    return {vk, key: d, label: d};
+  }
+  if(code.startsWith("Key")){
+    const ch = code.slice(3);
+    return {vk, key: ch.toLowerCase(), label: ch.toUpperCase()};
+  }
+  if(/^F\d+$/.test(code)){
+    return {vk, key: "key:" + code.toLowerCase(), label: code};
+  }
+  const clean = (e.key && e.key.trim()) ? e.key : (code || ("Key " + vk));
+  const label = clean.length === 1 ? clean.toUpperCase() : clean.replace(/^Arrow/, "");
+  return {vk, key: "vk:" + vk, label};
+}
+
 function render(){
   const grid = $("grid");
   grid.innerHTML = "";
@@ -186,7 +231,7 @@ function render(){
     const eff = t.length ? Math.min(t.duration || t.length, t.length) : (t.duration || 0);
     const meta = t.missing ? "File missing" : fmt(eff) + (t.length && eff < t.length - 0.05 ? " / " + fmt(t.length) : "");
     el.innerHTML =
-      '<div class="tile-top"><div class="key' + (t.key ? "" : " none") + '">' + esc(t.keyLabel || "—") + '</div>' +
+      '<div class="tile-top"><div class="key' + (t.keyLabel ? "" : " none") + '">' + esc(t.keyLabel || "—") + '</div>' +
       '<div class="play" title="Preview"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div></div>' +
       '<div class="tile-bottom"><div class="tile-name">' + esc(t.name) + '</div><div class="tile-meta">' + meta + '</div></div>';
     el.addEventListener("click", () => openModal(t.id));
@@ -237,8 +282,8 @@ function updateFileUI(){
 function updateKeyUI(){
   const b = $("btnCapture");
   b.classList.remove("listening");
-  if(draft.key){
-    b.textContent = draft.keyLabel;
+  if(draft.vk || draft.key){
+    b.textContent = draft.keyLabel || draft.key;
     b.classList.add("set");
   } else {
     b.textContent = "Click to bind a key";
@@ -249,7 +294,7 @@ function updateKeyUI(){
 function openModal(id){
   editingId = id || null;
   const t = id ? tiles.find(x => x.id === id) : null;
-  draft = t ? Object.assign({}, t) : {name:"", path:"", key:"", keyLabel:"", duration:0, length:0};
+  draft = t ? Object.assign({}, t) : {name:"", path:"", key:"", keyLabel:"", vk:0, duration:0, length:0};
   $("modalTitle").textContent = t ? "Edit Sound" : "Add Sound";
   $("btnSave").textContent = t ? "Save" : "Add";
   $("btnDelete").classList.toggle("hidden", !t);
@@ -293,13 +338,6 @@ $("btnCapture").onclick = async () => {
   await api().start_capture();
 };
 
-function onCapture(k){
-  capturing = false;
-  draft.key = k.key;
-  draft.keyLabel = k.label;
-  updateKeyUI();
-}
-
 $("inRange").addEventListener("input", e => {
   draft.duration = parseFloat(e.target.value);
   $("inDur").value = Math.round(draft.duration * 10) / 10;
@@ -316,7 +354,7 @@ $("inDur").addEventListener("input", e => {
 
 $("btnSave").onclick = async () => {
   if(!draft.path){ toast("Select an audio file first"); return; }
-  if(!draft.key){ toast("Bind a Dumbpad key first"); return; }
+  if(!draft.vk && !draft.key){ toast("Bind a Dumbpad key first"); return; }
   draft.name = $("inName").value.trim();
   draft.id = editingId;
   const r = await api().save_tile(draft);
@@ -348,10 +386,22 @@ $("btnImport").onclick = async () => {
   else if(r && r.error) toast(r.error);
 };
 
-window.addEventListener("keydown", e => {
-  if(e.key === "Escape" && $("overlay").classList.contains("open") && !capturing) closeModal();
-  if(capturing) e.preventDefault();
-});
+window.addEventListener("keydown", async e => {
+  if(capturing){
+    e.preventDefault();
+    e.stopPropagation();
+    const info = describeEventKey(e);
+    if(!info) return;
+    capturing = false;
+    draft.vk = info.vk;
+    draft.key = info.key;
+    draft.keyLabel = info.label;
+    updateKeyUI();
+    await api().cancel_capture();
+    return;
+  }
+  if(e.key === "Escape" && $("overlay").classList.contains("open")) closeModal();
+}, true);
 
 window.addEventListener("pywebviewready", async () => {
   setTiles(await api().get_tiles());
@@ -361,31 +411,77 @@ window.addEventListener("pywebviewready", async () => {
 </html>
 """
 
-NUMPAD_VK = {96 + i: ("num" + str(i), "Num " + str(i)) for i in range(10)}
-NUMPAD_VK.update({
-    106: ("num*", "Num *"),
-    107: ("num+", "Num +"),
-    109: ("num-", "Num -"),
-    110: ("num.", "Num ."),
-    111: ("num/", "Num /"),
-})
+KEY_TO_VK = {
+    "num0": 96,
+    "num1": 97,
+    "num2": 98,
+    "num3": 99,
+    "num4": 100,
+    "num5": 101,
+    "num6": 102,
+    "num7": 103,
+    "num8": 104,
+    "num9": 105,
+    "num*": 106,
+    "num+": 107,
+    "num-": 109,
+    "num.": 110,
+    "num/": 111,
+    "numenter": 13,
+    "space": 32,
+    "enter": 13,
+    "tab": 9,
+    "backspace": 8,
+    "delete": 46,
+    "insert": 45,
+    "home": 36,
+    "end": 35,
+    "page_up": 33,
+    "page_down": 34,
+    "up": 38,
+    "down": 40,
+    "left": 37,
+    "right": 39,
+    "esc": 27,
+    ";": 186,
+    "=": 187,
+    ",": 188,
+    "-": 189,
+    ".": 190,
+    "/": 191,
+    "`": 192,
+    "[": 219,
+    "\\": 220,
+    "]": 221,
+    "'": 222,
+}
+for _i in range(1, 25):
+    KEY_TO_VK["f" + str(_i)] = 111 + _i
 
 
-def describe_key(key):
-    if isinstance(key, keyboard.Key):
-        return "key:" + key.name, key.name.replace("_", " ").title()
-    vk = getattr(key, "vk", None)
-    if sys.platform == "win32" and vk is not None:
-        if vk in NUMPAD_VK:
-            return NUMPAD_VK[vk]
-        if 48 <= vk <= 57 or 65 <= vk <= 90:
-            return chr(vk).lower(), chr(vk)
-    char = getattr(key, "char", None)
-    if char and char.isprintable():
-        return char.lower(), char.upper()
-    if vk is not None:
-        return "vk:" + str(vk), "Key " + str(vk)
-    return None, None
+def resolve_vk(tile):
+    vk = tile.get("vk")
+    if isinstance(vk, int) and vk > 0:
+        return vk
+    key = str(tile.get("key", "")).strip().lower()
+    if not key:
+        return None
+    if key.startswith("vk:"):
+        try:
+            val = int(key[3:])
+            return val if val > 0 else None
+        except ValueError:
+            return None
+    if key.startswith("key:"):
+        key = key[4:]
+    if key in KEY_TO_VK:
+        return KEY_TO_VK[key]
+    if len(key) == 1:
+        if "0" <= key <= "9":
+            return ord(key)
+        if "a" <= key <= "z":
+            return ord(key.upper())
+    return None
 
 
 class State:
@@ -393,13 +489,102 @@ class State:
         self.tiles = []
         self.sounds = {}
         self.channels = {}
-        self.pressed = set()
         self.capturing = False
         self.lock = threading.RLock()
         self.window = None
+        self.hk_thread_id = 0
+        self.hk_ready = threading.Event()
 
 
 state = State()
+
+
+def set_app_id():
+    if sys.platform == "win32":
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Dumbpad.Soundboard.Utility.1")
+        except Exception:
+            pass
+
+
+def apply_window_icon(window):
+    if sys.platform != "win32" or not ICON_PATH or window is None:
+        return
+    try:
+        user32 = ctypes.windll.user32
+        hwnd = 0
+        native = getattr(window, "native", None)
+        if native is not None and getattr(native, "Handle", None) is not None:
+            hwnd = int(native.Handle.ToInt64())
+        if not hwnd:
+            hwnd = user32.FindWindowW(None, "Dumbpad Soundboard")
+        if hwnd:
+            hicon = user32.LoadImageW(None, ICON_PATH, 1, 0, 0, 0x00000010 | 0x00008000)
+            if hicon:
+                user32.SendMessageW(hwnd, 0x0080, 0, hicon)
+                user32.SendMessageW(hwnd, 0x0080, 1, hicon)
+    except Exception:
+        pass
+
+
+def trigger_hotkey_sync():
+    if sys.platform == "win32" and state.hk_thread_id:
+        try:
+            ctypes.windll.user32.PostThreadMessageW(state.hk_thread_id, WM_APP_SYNC, 0, 0)
+        except Exception:
+            pass
+
+
+def stop_hotkeys():
+    if sys.platform == "win32" and state.hk_thread_id:
+        try:
+            ctypes.windll.user32.PostThreadMessageW(state.hk_thread_id, WM_QUIT, 0, 0)
+        except Exception:
+            pass
+
+
+def hotkey_worker():
+    if sys.platform != "win32":
+        state.hk_ready.set()
+        return
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    state.hk_thread_id = kernel32.GetCurrentThreadId()
+    msg = ctypes.wintypes.MSG()
+    user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
+    registered = {}
+
+    def sync():
+        for hk_id in list(registered.keys()):
+            user32.UnregisterHotKey(None, hk_id)
+        registered.clear()
+        with state.lock:
+            if state.capturing:
+                return
+            vks = sorted({vk for t in state.tiles if (vk := resolve_vk(t)) is not None})
+        for idx, vk in enumerate(vks, start=1):
+            if user32.RegisterHotKey(None, idx, MOD_NOREPEAT, vk) or user32.RegisterHotKey(None, idx, 0, vk):
+                registered[idx] = vk
+
+    sync()
+    state.hk_ready.set()
+    while True:
+        res = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
+        if res <= 0:
+            break
+        if msg.message == WM_APP_SYNC:
+            sync()
+        elif msg.message == WM_HOTKEY:
+            vk = registered.get(int(msg.wParam))
+            if vk is not None:
+                with state.lock:
+                    if state.capturing:
+                        continue
+                    matches = [t for t in state.tiles if resolve_vk(t) == vk]
+                for tile in matches:
+                    play_tile(tile)
+    for hk_id in list(registered.keys()):
+        user32.UnregisterHotKey(None, hk_id)
 
 
 def init_audio():
@@ -453,14 +638,24 @@ def restore():
 
 def sanitize(raw):
     path = str(raw.get("path", ""))
+    vk_val = 0
+    try:
+        vk_val = int(raw.get("vk", 0))
+    except (TypeError, ValueError):
+        vk_val = 0
     tile = {
         "id": str(raw.get("id") or uuid.uuid4().hex[:10]),
         "name": str(raw.get("name") or os.path.splitext(os.path.basename(path))[0] or "Sound"),
         "path": path,
         "key": str(raw.get("key", "")),
         "keyLabel": str(raw.get("keyLabel", "")),
+        "vk": vk_val,
         "duration": 0.0,
     }
+    if not tile["vk"]:
+        resolved = resolve_vk(tile)
+        if resolved:
+            tile["vk"] = resolved
     try:
         tile["duration"] = max(0.0, float(raw.get("duration", 0)))
     except (TypeError, ValueError):
@@ -495,32 +690,6 @@ def play_tile(tile):
     if channel is not None:
         state.channels[tile["id"]] = channel
     push("onPlay(%s,%d)" % (json.dumps(tile["id"]), int(duration * 1000)))
-
-
-def on_press(key):
-    ident, label = describe_key(key)
-    if ident is None:
-        return
-    with state.lock:
-        if state.capturing:
-            state.capturing = False
-            payload = json.dumps({"key": ident, "label": label})
-            push("onCapture(%s)" % payload)
-            state.pressed.add(ident)
-            return
-        if ident in state.pressed:
-            return
-        state.pressed.add(ident)
-        matches = [t for t in state.tiles if t["key"] == ident]
-    for tile in matches:
-        play_tile(tile)
-
-
-def on_release(key):
-    ident, _ = describe_key(key)
-    if ident is not None:
-        with state.lock:
-            state.pressed.discard(ident)
 
 
 def first_path(result):
@@ -566,11 +735,13 @@ class Api:
     def start_capture(self):
         with state.lock:
             state.capturing = True
+        trigger_hotkey_sync()
         return True
 
     def cancel_capture(self):
         with state.lock:
             state.capturing = False
+        trigger_hotkey_sync()
         return True
 
     def save_tile(self, data):
@@ -591,7 +762,8 @@ class Api:
             if not replaced:
                 state.tiles.append(tile)
             persist()
-            return {"tiles": state.tiles}
+        trigger_hotkey_sync()
+        return {"tiles": state.tiles}
 
     def delete_tile(self, tile_id):
         with state.lock:
@@ -600,7 +772,8 @@ class Api:
             if channel is not None:
                 channel.stop()
             persist()
-            return {"tiles": state.tiles}
+        trigger_hotkey_sync()
+        return {"tiles": state.tiles}
 
     def preview(self, tile_id):
         with state.lock:
@@ -628,7 +801,7 @@ class Api:
             path += ".json"
         try:
             export = [
-                {k: t[k] for k in ("id", "name", "path", "key", "keyLabel", "duration")}
+                {k: t[k] for k in ("id", "name", "path", "key", "keyLabel", "vk", "duration")}
                 for t in state.tiles
             ]
             with open(path, "w", encoding="utf-8") as f:
@@ -657,15 +830,17 @@ class Api:
             state.tiles = tiles
             state.channels.clear()
             persist()
-            return {"ok": True, "tiles": state.tiles}
+        trigger_hotkey_sync()
+        return {"ok": True, "tiles": state.tiles}
 
 
 def main():
+    set_app_id()
     init_audio()
     restore()
-    listener = keyboard.Listener(on_press=on_press, on_release=on_release)
-    listener.daemon = True
-    listener.start()
+    hk_thread = threading.Thread(target=hotkey_worker, daemon=True)
+    hk_thread.start()
+    state.hk_ready.wait(timeout=2.0)
     state.window = webview.create_window(
         "Dumbpad Soundboard",
         html=HTML,
@@ -675,8 +850,12 @@ def main():
         min_size=(760, 520),
         background_color="#0b0d12",
     )
-    webview.start()
-    listener.stop()
+    start_kwargs = {"func": lambda: apply_window_icon(state.window)}
+    if ICON_PATH and "icon" in inspect.signature(webview.start).parameters:
+        start_kwargs["icon"] = ICON_PATH
+    webview.start(**start_kwargs)
+    stop_hotkeys()
+    hk_thread.join(timeout=1.0)
     pygame.mixer.quit()
 
 
