@@ -1,4 +1,5 @@
 pywebview
+pygame
 pillow
 pyinstaller-versionfile
 pyinstaller
