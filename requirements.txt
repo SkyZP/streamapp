@@ -3,4 +3,3 @@ pygame
 pillow
 pyinstaller-versionfile
 pyinstaller
-hidapi
