@@ -16,6 +16,7 @@ APP_DIR = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else 
 RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)
 DATA_PATH = os.path.join(APP_DIR, "soundboard_data.json")
 
+# URL UNTUK AUTO-UPDATE DARI GITHUB ANDA
 GITHUB_REPO = "SkyZP/streamapp"
 
 def get_current_version():
@@ -156,7 +157,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
     </div>
     <div class="tools-group">
       <button class="btn hidden" id="btnUpdate" style="background: linear-gradient(135deg, #34d399, #059669); color:#fff; border:none; box-shadow:0 0 15px rgba(52,211,153,0.4);">🚀 Update</button>
-      <button class="btn" id="btnImportLayout" title="Ganti Bentuk 3D sesuai Keyboard VIA JSON">⌨️ Layout VIA</button>
+      <button class="btn" id="btnImportLayout" title="Ganti Bentuk 3D / Auto-Bind dari VIA JSON">⌨️ Layout/Keymap VIA</button>
       <button class="btn" id="btnImportSet" title="Import Settingan Backup">📂 Import</button>
       <button class="btn" id="btnExportSet" title="Export Settingan Backup">💾 Export</button>
       <button class="btn" id="btnStop"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>Stop All</button>
@@ -167,7 +168,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
     <div class="layers" id="profileTabs">
        <!-- Profile tabs will be injected here -->
     </div>
-    <button class="btn btn-sm" id="btnAddProfile" style="font-size: 12px; background: rgba(255,255,255,0.05);">+ Add Profile</button>
+    <div style="display:flex; gap: 8px;">
+      <button class="btn btn-sm" id="btnAddProfile" style="font-size: 12px; background: rgba(255,255,255,0.05);">+ Add</button>
+      <button class="btn btn-sm danger" id="btnDeleteProfile" title="Delete Current Profile" style="font-size: 12px; padding: 6px 10px;">
+        <svg viewBox="0 0 24 24" style="width:14px;height:14px;margin:0;"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+      </button>
+    </div>
   </div>
 
   <main>
@@ -240,7 +246,7 @@ let editingId = null;
 let capturing = false;
 const timers = {};
 
-// Default Dumbpad Layout if no custom imported
+// ID Default yang sinkron dengan index list array di VIA
 const DEFAULT_LAYOUT = [
   {id: "0,1", x: 1, y: 0, w: 1, h: 1}, {id: "0,2", x: 2, y: 0, w: 1, h: 1}, {id: "0,3", x: 3, y: 0, w: 1, h: 1}, {id: "0,4", x: 4, y: 0, w: 1, h: 1},
   {id: "1,1", x: 1, y: 1, w: 1, h: 1}, {id: "1,2", x: 2, y: 1, w: 1, h: 1}, {id: "1,3", x: 3, y: 1, w: 1, h: 1}, {id: "1,4", x: 4, y: 1, w: 1, h: 1},
@@ -285,13 +291,30 @@ $("btnAddProfile").onclick = async () => {
   }
 };
 
-// KLE Parser untuk file JSON VIA
+$("btnDeleteProfile").onclick = async () => {
+  if (profiles.length <= 1) {
+    toast("Tidak bisa menghapus profil terakhir!");
+    return;
+  }
+  if (confirm(`Yakin ingin menghapus profil "${currentProfile}" beserta semua suaranya?`)) {
+    const res = await api().delete_profile(currentProfile);
+    if (res && res.ok) {
+      tiles = res.tiles;
+      profiles = res.profiles;
+      switchProfile(profiles[0]);
+      toast("Profil dihapus!");
+    }
+  }
+};
+
+// KLE Parser untuk Layout 3D JSON VIA
 function parseKLE(layoutData) {
   let parsed = [];
   let cx = 0, cy = 0;
+  let r = 0, c = 0;
   layoutData.forEach(row => {
     if (Array.isArray(row)) {
-      cx = 0;
+      cx = 0; c = 0;
       let w = 1, h = 1;
       row.forEach(item => {
         if (typeof item === 'object') {
@@ -300,11 +323,11 @@ function parseKLE(layoutData) {
           if (item.w) w = item.w;
           if (item.h) h = item.h;
         } else if (typeof item === 'string') {
-          parsed.push({ id: item.trim(), x: cx, y: cy, w: w, h: h });
-          cx += w; w = 1; h = 1;
+          parsed.push({ id: r + "," + c, x: cx, y: cy, w: w, h: h });
+          cx += w; w = 1; h = 1; c++;
         }
       });
-      cy += 1;
+      cy += 1; r++;
     }
   });
   return parsed;
@@ -313,16 +336,64 @@ function parseKLE(layoutData) {
 $("btnImportLayout").onclick = async () => {
   const fileData = await api().open_via_json();
   if (fileData) {
-    try {
+    if (fileData.layouts && fileData.layouts.keymap) {
+      // 1. Ini adalah file Layout 3D (Design Definition)
       const parsed = parseKLE(fileData.layouts.keymap);
       if (parsed.length > 0) {
          customLayout = parsed;
          await api().save_layout(customLayout);
          renderAll();
-         toast("Layout Custom Berhasil Dimuat!");
+         toast("Layout 3D Custom Dimuat!");
       }
-    } catch(e) {
-      toast("Format File VIA tidak didukung.");
+    } 
+    else if (fileData.layers && Array.isArray(fileData.layers)) {
+      // 2. Ini adalah file Keymap Backup (dumbpad.layout.json) -> Eksekusi Auto-Bind
+      alert("INFO: Anda mengunggah file Backup Keymap, bukan Layout 3D.\n\nKabar baik! Aplikasi akan otomatis menyedot dan memasangkan tombol (Auto-Bind) dari file ini ke seluruh Profil Anda!");
+      
+      const QMK_MAP = {
+        "KC_F1": { key: "key:f1", label: "F1", vk: 112 }, "KC_F2": { key: "key:f2", label: "F2", vk: 113 }, "KC_F3": { key: "key:f3", label: "F3", vk: 114 }, "KC_F4": { key: "key:f4", label: "F4", vk: 115 },
+        "KC_F5": { key: "key:f5", label: "F5", vk: 116 }, "KC_F6": { key: "key:f6", label: "F6", vk: 117 }, "KC_F7": { key: "key:f7", label: "F7", vk: 118 }, "KC_F8": { key: "key:f8", label: "F8", vk: 119 },
+        "KC_F9": { key: "key:f9", label: "F9", vk: 120 }, "KC_F10": { key: "key:f10", label: "F10", vk: 121 }, "KC_F11": { key: "key:f11", label: "F11", vk: 122 }, "KC_F12": { key: "key:f12", label: "F12", vk: 123 },
+        "KC_F13": { key: "key:f13", label: "F13", vk: 124 }, "KC_F14": { key: "key:f14", label: "F14", vk: 125 }, "KC_F15": { key: "key:f15", label: "F15", vk: 126 }, "KC_F16": { key: "key:f16", label: "F16", vk: 127 },
+        "KC_F17": { key: "key:f17", label: "F17", vk: 128 }, "KC_F18": { key: "key:f18", label: "F18", vk: 129 }, "KC_F19": { key: "key:f19", label: "F19", vk: 130 }, "KC_F20": { key: "key:f20", label: "F20", vk: 131 },
+        "KC_F21": { key: "key:f21", label: "F21", vk: 132 }, "KC_F22": { key: "key:f22", label: "F22", vk: 133 }, "KC_F23": { key: "key:f23", label: "F23", vk: 134 }, "KC_F24": { key: "key:f24", label: "F24", vk: 135 },
+        "KC_MUTE": { key: "vk:173", label: "Mute", vk: 173 }, "KC_VOLD": { key: "vk:174", label: "Vol-", vk: 174 }, "KC_VOLU": { key: "vk:175", label: "Vol+", vk: 175 }, "KC_MPLY": { key: "vk:179", label: "Play", vk: 179 }
+      };
+
+      fileData.layers.forEach((layerArray, layerIndex) => {
+         const profileName = profiles[layerIndex] || ("Profile " + (layerIndex + 1));
+         if (!profiles.includes(profileName)) profiles.push(profileName);
+
+         layerArray.forEach((keycode, i) => {
+            if (keycode !== "KC_NO" && keycode !== "KC_TRNS" && !keycode.startsWith("TG(") && !keycode.startsWith("RGB_")) {
+               const r = Math.floor(i / 5);
+               const c = i % 5;
+               const slotId = r + "," + c;
+               
+               let trigger = QMK_MAP[keycode];
+               if (!trigger && keycode.startsWith("KC_")) {
+                  const clean = keycode.replace("KC_", "");
+                  trigger = { key: "key:" + clean.toLowerCase(), label: clean, vk: 0 };
+               }
+               if (trigger) {
+                  let t = tiles.find(x => x.slotId === slotId && x.profile === profileName);
+                  if (!t) {
+                     t = { id: Math.random().toString(36).substring(2, 12), name: "Sound " + trigger.label, path: "", start:0, end:10, duration:10, length:10, profile: profileName, slotId: slotId };
+                     tiles.push(t);
+                  }
+                  t.key = trigger.key; t.keyLabel = trigger.label; t.vk = trigger.vk;
+               }
+            }
+         });
+      });
+      
+      await api().save_profiles(profiles);
+      await api().save_tiles_bulk(tiles);
+      switchProfile(profiles[0]);
+      toast("Keybinds otomatis terpasang!");
+
+    } else {
+      toast("Format File tidak didukung.");
     }
   }
 };
@@ -682,10 +753,27 @@ class Api:
     def save_profiles(self, profiles):
         with state.lock: state.profiles = profiles; persist()
         return True
+        
+    def delete_profile(self, profile_name):
+        with state.lock:
+            if len(state.profiles) <= 1: return {"error": "Cannot delete last profile"}
+            if profile_name in state.profiles:
+                state.profiles.remove(profile_name)
+            state.tiles = [t for t in state.tiles if t.get("profile") != profile_name]
+            persist()
+        trigger_hotkey_sync()
+        return {"ok": True, "profiles": state.profiles, "tiles": state.tiles}
     
     def save_layout(self, layout):
         with state.lock: state.custom_layout = layout; persist()
         return True
+
+    def save_tiles_bulk(self, tiles_data):
+        with state.lock:
+            state.tiles = [dict(t) for t in tiles_data]
+            persist()
+        trigger_hotkey_sync()
+        return {"ok": True}
 
     def export_config(self):
         ft = getattr(webview, "FileDialog", None)
