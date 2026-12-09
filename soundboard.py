@@ -11,13 +11,14 @@ import pygame
 import webview
 import urllib.request
 import webbrowser
+import subprocess
 
 APP_DIR = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
 RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)
 DATA_PATH = os.path.join(APP_DIR, "soundboard_data.json")
 
 # URL UNTUK AUTO-UPDATE DARI GITHUB ANDA
-GITHUB_REPO = "SkyZP/streamapp"
+GITHUB_REPO = "SkyZP/DumbpadSoundboard"
 
 def get_current_version():
     v_path = os.path.join(RES_DIR, "version.txt")
@@ -156,7 +157,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
       </div>
     </div>
     <div class="tools-group">
-      <button class="btn hidden" id="btnUpdate" style="background: linear-gradient(135deg, #34d399, #059669); color:#fff; border:none; box-shadow:0 0 15px rgba(52,211,153,0.4);">🚀 Update</button>
+      <button class="btn hidden" id="btnUpdate" style="background: linear-gradient(135deg, #34d399, #059669); color:#fff; border:none; box-shadow:0 0 15px rgba(52,211,153,0.4);">🚀 New Update</button>
       <button class="btn" id="btnImportLayout" title="Ganti Bentuk 3D / Auto-Bind dari VIA JSON">⌨️ Layout/Keymap VIA</button>
       <button class="btn" id="btnImportSet" title="Import Settingan Backup">📂 Import</button>
       <button class="btn" id="btnExportSet" title="Export Settingan Backup">💾 Export</button>
@@ -165,9 +166,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
   </header>
   
   <div class="toolbar">
-    <div class="layers" id="profileTabs">
-       <!-- Profile tabs will be injected here -->
-    </div>
+    <div class="layers" id="profileTabs"></div>
     <div style="display:flex; gap: 8px;">
       <button class="btn btn-sm" id="btnAddProfile" style="font-size: 12px; background: rgba(255,255,255,0.05);">+ Add</button>
       <button class="btn btn-sm danger" id="btnDeleteProfile" title="Delete Current Profile" style="font-size: 12px; padding: 6px 10px;">
@@ -307,11 +306,9 @@ $("btnDeleteProfile").onclick = async () => {
   }
 };
 
-// KLE Parser untuk Layout 3D JSON VIA
 function parseKLE(layoutData) {
   let parsed = [];
-  let cx = 0, cy = 0;
-  let r = 0, c = 0;
+  let cx = 0, cy = 0, r = 0, c = 0;
   layoutData.forEach(row => {
     if (Array.isArray(row)) {
       cx = 0; c = 0;
@@ -337,7 +334,6 @@ $("btnImportLayout").onclick = async () => {
   const fileData = await api().open_via_json();
   if (fileData) {
     if (fileData.layouts && fileData.layouts.keymap) {
-      // 1. Ini adalah file Layout 3D (Design Definition)
       const parsed = parseKLE(fileData.layouts.keymap);
       if (parsed.length > 0) {
          customLayout = parsed;
@@ -347,9 +343,7 @@ $("btnImportLayout").onclick = async () => {
       }
     } 
     else if (fileData.layers && Array.isArray(fileData.layers)) {
-      // 2. Ini adalah file Keymap Backup (dumbpad.layout.json) -> Eksekusi Auto-Bind
-      alert("INFO: Anda mengunggah file Backup Keymap, bukan Layout 3D.\n\nKabar baik! Aplikasi akan otomatis menyedot dan memasangkan tombol (Auto-Bind) dari file ini ke seluruh Profil Anda!");
-      
+      alert("INFO: Aplikasi akan mengimpor tombol dari file Backup VIA ke Profil Anda!");
       const QMK_MAP = {
         "KC_F1": { key: "key:f1", label: "F1", vk: 112 }, "KC_F2": { key: "key:f2", label: "F2", vk: 113 }, "KC_F3": { key: "key:f3", label: "F3", vk: 114 }, "KC_F4": { key: "key:f4", label: "F4", vk: 115 },
         "KC_F5": { key: "key:f5", label: "F5", vk: 116 }, "KC_F6": { key: "key:f6", label: "F6", vk: 117 }, "KC_F7": { key: "key:f7", label: "F7", vk: 118 }, "KC_F8": { key: "key:f8", label: "F8", vk: 119 },
@@ -366,10 +360,7 @@ $("btnImportLayout").onclick = async () => {
 
          layerArray.forEach((keycode, i) => {
             if (keycode !== "KC_NO" && keycode !== "KC_TRNS" && !keycode.startsWith("TG(") && !keycode.startsWith("RGB_")) {
-               const r = Math.floor(i / 5);
-               const c = i % 5;
-               const slotId = r + "," + c;
-               
+               const r = Math.floor(i / 5); const c = i % 5; const slotId = r + "," + c;
                let trigger = QMK_MAP[keycode];
                if (!trigger && keycode.startsWith("KC_")) {
                   const clean = keycode.replace("KC_", "");
@@ -386,7 +377,6 @@ $("btnImportLayout").onclick = async () => {
             }
          });
       });
-      
       await api().save_profiles(profiles);
       await api().save_tiles_bulk(tiles);
       switchProfile(profiles[0]);
@@ -405,11 +395,9 @@ $("btnExportSet").onclick = async () => {
 $("btnImportSet").onclick = async () => {
   const res = await api().import_config();
   if (res && res.ok) {
-     tiles = res.tiles;
-     profiles = res.profiles;
+     tiles = res.tiles; profiles = res.profiles;
      if(res.layout && res.layout.length > 0) customLayout = res.layout;
-     switchProfile(profiles[0]);
-     toast("Settings Imported!");
+     switchProfile(profiles[0]); toast("Settings Imported!");
   }
 };
 
@@ -557,11 +545,23 @@ $("btnDelete").onclick = async () => {
 };
 
 $("btnStop").onclick = () => api().stop_all();
-$("btnUpdate").onclick = () => { api().open_url($("btnUpdate").dataset.url); };
 
+// IN-PLACE UPDATE LOGIC
 function showUpdate(ver, url) {
-  const btn = $("btnUpdate"); btn.textContent = "🚀 Update " + ver;
-  btn.dataset.url = url; btn.classList.remove("hidden");
+  const btn = $("btnUpdate"); 
+  btn.textContent = "🚀 New Update [" + ver + "]";
+  btn.classList.remove("hidden");
+  
+  btn.onclick = async () => {
+     btn.textContent = "⏳ Downloading...";
+     btn.style.pointerEvents = "none";
+     const res = await api().download_and_update(url);
+     if (res && res.error) {
+         toast("Gagal Update: " + res.error);
+         btn.textContent = "🚀 New Update [" + ver + "]";
+         btn.style.pointerEvents = "auto";
+     }
+  };
 }
 
 window.addEventListener("keydown", async e => {
@@ -824,11 +824,47 @@ class Api:
                 with urllib.request.urlopen(req, timeout=5) as resp:
                     data = json.loads(resp.read().decode())
                     latest = data.get("tag_name", "")
-                    html_url = data.get("html_url", "")
-                    if latest and latest != APP_VERSION:
-                        push(f"showUpdate({json.dumps(latest)}, {json.dumps(html_url)})")
+                    
+                    download_url = ""
+                    for asset in data.get("assets", []):
+                        if asset.get("name", "").endswith(".exe"):
+                            download_url = asset.get("browser_download_url")
+                            break
+                    
+                    if latest and latest != APP_VERSION and download_url:
+                        push(f"showUpdate({json.dumps(latest)}, {json.dumps(download_url)})")
             except: pass
         threading.Thread(target=fetch, daemon=True).start()
+
+    def download_and_update(self, download_url):
+        if not getattr(sys, 'frozen', False):
+            return {"error": "Fitur In-Place Update hanya bekerja di file EXE hasil build (bukan script Python)."}
+            
+        current_exe = sys.executable
+        base_dir = os.path.dirname(current_exe)
+        new_exe_path = os.path.join(base_dir, "DumbpadSoundboard_update.exe")
+        bat_path = os.path.join(base_dir, "updater.bat")
+        
+        try:
+            req = urllib.request.Request(download_url, headers={'User-Agent': 'Mozilla/5.0'})
+            with urllib.request.urlopen(req) as response, open(new_exe_path, 'wb') as out_file:
+                out_file.write(response.read())
+            
+            bat_content = f"""@echo off
+timeout /t 2 /nobreak > NUL
+del "{current_exe}"
+ren "{new_exe_path}" "{os.path.basename(current_exe)}"
+start "" "{current_exe}"
+del "%~f0"
+"""
+            with open(bat_path, "w", encoding="utf-8") as f:
+                f.write(bat_content)
+            
+            subprocess.Popen([bat_path], shell=True, creationflags=0x08000000)
+            os._exit(0)
+            
+        except Exception as e:
+            return {"error": str(e)}
 
     def open_url(self, url): webbrowser.open(url)
     
