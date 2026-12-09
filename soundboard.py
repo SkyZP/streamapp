@@ -9,10 +9,24 @@ import time
 import uuid
 import pygame
 import webview
+import urllib.request
+import webbrowser
 
 APP_DIR = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
 RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)
 DATA_PATH = os.path.join(APP_DIR, "soundboard_data.json")
+
+# GANTI BAGIAN INI AGAR APLIKASI BISA CEK UPDATE DI GITHUB ANDA
+GITHUB_REPO = "NamaGithubAnda/NamaRepoAnda"
+
+def get_current_version():
+    v_path = os.path.join(RES_DIR, "version.txt")
+    if os.path.exists(v_path):
+        with open(v_path, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    return "v1.0.0"
+
+APP_VERSION = get_current_version()
 
 def find_icon():
     for name in ("app_icon.ico", "icon.ico"):
@@ -46,7 +60,7 @@ header{display:flex;align-items:center;gap:14px;padding:18px 26px;border-bottom:
 .brand{display:flex;align-items:center;gap:12px;flex:1}
 .logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(180deg,#5b6ef5,#1b1f3b);display:grid;place-items:center;box-shadow:0 6px 24px rgba(91,110,245,.4)}
 .logo svg{width:22px;height:22px;fill:#fff}
-.brand h1{font-size:18px;font-weight:700;letter-spacing:.2px}
+.brand h1{font-size:18px;font-weight:700;letter-spacing:.2px; display:flex; align-items:center;}
 .brand p{font-size:12px;color:var(--muted);margin-top:2px}
 .btn{border:1px solid var(--border);background:var(--tile);color:var(--text);padding:10px 16px;border-radius:12px;font:600 13px inherit;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:all .2s ease}
 .btn:hover{background:var(--tile-hi);border-color:#3a4258;}
@@ -136,8 +150,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
   <header>
     <div class="brand">
       <div class="logo"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg></div>
-      <div><h1>Dumbpad Soundboard</h1><p id="count">0 sounds</p></div>
+      <div>
+        <h1>Dumbpad Soundboard <span id="appVersion" style="font-size:11px; color:var(--accent2); background:rgba(34,211,238,0.1); padding:2px 6px; border-radius:4px; margin-left:6px;"></span></h1>
+        <p id="count">0 sounds</p>
+      </div>
     </div>
+    <button class="btn hidden" id="btnUpdate" style="background: linear-gradient(135deg, #34d399, #059669); color:#fff; border:none; box-shadow:0 0 15px rgba(52,211,153,0.4);">🚀 Update</button>
     <button class="btn" id="btnStop"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>Stop All</button>
   </header>
   
@@ -218,7 +236,6 @@ let capturing = false;
 let currentLayer = 0;
 const timers = {};
 
-// Koordinat Layout 3D (Tepat dengan fisik Dumbpad)
 const PAD_LAYOUT = [
   [null,  "R1", "R2", "R3", "R4"],
   [null,  "R5", "R6", "R7", "R8"],
@@ -233,7 +250,6 @@ function toast(msg){
   const t = $("toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600);
 }
-
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 
 function switchLayer(l) {
@@ -337,7 +353,6 @@ function openModal(id, slotCoord){
   $("modalTitle").textContent = t ? "Edit Custom Bind" : "Set Custom Bind";
   $("btnSave").textContent = "Save"; $("btnDelete").classList.toggle("hidden", !t);
   $("inName").value = draft.name; 
-  
   updateKeyUI();
   
   const fp = $("filePath");
@@ -387,6 +402,15 @@ $("btnDelete").onclick = async () => {
 
 $("btnStop").onclick = () => api().stop_all();
 
+$("btnUpdate").onclick = () => { api().open_url($("btnUpdate").dataset.url); };
+
+function showUpdate(ver, url) {
+  const btn = $("btnUpdate");
+  btn.textContent = "🚀 Update " + ver;
+  btn.dataset.url = url;
+  btn.classList.remove("hidden");
+}
+
 window.addEventListener("keydown", async e => {
   if(capturing){
     e.preventDefault(); e.stopPropagation();
@@ -399,7 +423,10 @@ window.addEventListener("keydown", async e => {
 
 window.addEventListener("pywebviewready", async () => {
   const state = await api().get_state();
-  tiles = state.tiles; renderAll();
+  tiles = state.tiles; 
+  $("appVersion").textContent = state.version;
+  renderAll();
+  api().check_updates();
 });
 </script>
 </body>
@@ -546,7 +573,6 @@ def play_tile(tile):
         push("onPlay(%s, %d)" % (json.dumps(tile["id"]), 3000))
         return
     
-    # Fallback to pygame for mac/linux
     try:
         if path not in state.sounds: state.sounds[path] = pygame.mixer.Sound(path)
         snd = state.sounds[path]
@@ -557,7 +583,26 @@ def play_tile(tile):
 
 class Api:
     def get_state(self):
-        return {"tiles": state.tiles}
+        return {"tiles": state.tiles, "version": APP_VERSION}
+
+    def check_updates(self):
+        def fetch():
+            if GITHUB_REPO == "NamaGithubAnda/NamaRepoAnda": return
+            try:
+                url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+                req = urllib.request.Request(url, headers={'User-Agent': 'DumbpadSoundboard'})
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    data = json.loads(resp.read().decode())
+                    latest = data.get("tag_name", "")
+                    html_url = data.get("html_url", "")
+                    if latest and latest != APP_VERSION:
+                        push(f"showUpdate({json.dumps(latest)}, {json.dumps(html_url)})")
+            except:
+                pass
+        threading.Thread(target=fetch, daemon=True).start()
+
+    def open_url(self, url):
+        webbrowser.open(url)
     
     def pick_file(self):
         ft = getattr(webview, "FileDialog", None)
