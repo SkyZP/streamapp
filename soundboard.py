@@ -16,8 +16,7 @@ APP_DIR = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else 
 RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)
 DATA_PATH = os.path.join(APP_DIR, "soundboard_data.json")
 
-# GANTI BAGIAN INI AGAR APLIKASI BISA CEK UPDATE DI GITHUB ANDA
-GITHUB_REPO = "skyzp/streamapp"
+GITHUB_REPO = "skyzp/streamapp
 
 def get_current_version():
     v_path = os.path.join(RES_DIR, "version.txt")
@@ -72,10 +71,11 @@ header{display:flex;align-items:center;gap:14px;padding:18px 26px;border-bottom:
 .btn svg{width:15px;height:15px;fill:currentColor}
 
 .toolbar { display: flex; justify-content: space-between; align-items: center; padding: 10px 26px; border-bottom: 1px solid var(--border); background: rgba(12, 15, 21, 0.8); }
-.layers { display: flex; gap: 8px; }
+.layers { display: flex; gap: 8px; flex-wrap: wrap; }
 .layer-btn { background: transparent; border: 1px solid transparent; color: var(--muted); padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 700; transition: all 0.2s; }
 .layer-btn:hover { color: var(--text); background: rgba(255,255,255,0.05); }
 .layer-btn.active { background: rgba(124,92,255,0.2); color: #fff; border-color: rgba(124,92,255,0.5); }
+.tools-group { display: flex; gap: 10px; align-items: center; }
 
 main{flex:1;overflow-y:auto;padding:26px}
 main::-webkit-scrollbar{width:10px}
@@ -83,11 +83,10 @@ main::-webkit-scrollbar-thumb{background:#262c3b;border-radius:10px}
 
 .dumbpad-section { display: flex; flex-direction: column; align-items: center; justify-content: center; margin-bottom: 30px; position: relative; margin-top: 15px; }
 .pad-wrapper { perspective: 1000px; padding: 20px; }
-.pad-3d { display: grid; grid-template-columns: repeat(5, 54px); grid-template-rows: repeat(4, 54px); gap: 8px; background: #dbccc0; padding: 16px; border-radius: 12px; transform: rotateX(10deg) scale(1.05); transform-style: preserve-3d; box-shadow: 0px 20px 30px rgba(0,0,0,0.7), inset -2px -2px 10px rgba(0,0,0,0.1), inset 2px 2px 10px rgba(255,255,255,0.8); transition: box-shadow 0.3s ease; position: relative;}
-.pad-3d::before { content: ""; position: absolute; top: 10px; left: 10px; right: 10px; bottom: 10px; background: #252322; border-radius: 8px; transform: translateZ(1px); box-shadow: inset 0 5px 15px rgba(0,0,0,0.9); }
-.pad-key { background: #232221; border: 1px solid #1a1919; border-radius: 5px; transform: translateZ(10px); display: flex; flex-direction: column; align-items: center; justify-content: center; color: #dfcdc0; box-shadow: 0px 4px 6px rgba(0,0,0,0.8), inset 0 1px 2px rgba(255,255,255,0.15); transition: all 0.15s ease; position: relative; z-index: 2; cursor: pointer; user-select: none; }
+.pad-3d { display: block; background: #dbccc0; padding: 16px; border-radius: 12px; transform: rotateX(10deg) scale(1.05); transform-style: preserve-3d; box-shadow: 0px 20px 30px rgba(0,0,0,0.7), inset -2px -2px 10px rgba(0,0,0,0.1), inset 2px 2px 10px rgba(255,255,255,0.8); transition: box-shadow 0.3s ease; position: relative;}
+.pad-3d::before { content: ""; position: absolute; top: 10px; left: 10px; right: 10px; bottom: 10px; background: #252322; border-radius: 8px; transform: translateZ(1px); box-shadow: inset 0 5px 15px rgba(0,0,0,0.9); pointer-events: none;}
+.pad-key { position: absolute; background: #232221; border: 1px solid #1a1919; border-radius: 5px; transform: translateZ(10px); display: flex; flex-direction: column; align-items: center; justify-content: center; color: #dfcdc0; box-shadow: 0px 4px 6px rgba(0,0,0,0.8), inset 0 1px 2px rgba(255,255,255,0.15); transition: all 0.15s ease; z-index: 2; cursor: pointer; user-select: none; }
 .pad-key::after { content: ""; position: absolute; inset: -4px; background: var(--accent); filter: blur(10px); opacity: 0; z-index: -1; transform: translateZ(-5px); border-radius: 8px; transition: all 0.3s ease; }
-.pad-key.empty { visibility: hidden; pointer-events: none; }
 .pad-key:hover { transform: translateZ(13px); background: #2c2a29; }
 .pad-key:active { transform: translateZ(3px); box-shadow: 0px 1px 3px rgba(0,0,0,0.8); }
 .pad-key.playing { background: var(--accent); color: #fff; text-shadow: 0 0 5px rgba(0,0,0,0.5); }
@@ -155,17 +154,20 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
         <p id="count">0 sounds</p>
       </div>
     </div>
-    <button class="btn hidden" id="btnUpdate" style="background: linear-gradient(135deg, #34d399, #059669); color:#fff; border:none; box-shadow:0 0 15px rgba(52,211,153,0.4);">🚀 Update</button>
-    <button class="btn" id="btnStop"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>Stop All</button>
+    <div class="tools-group">
+      <button class="btn hidden" id="btnUpdate" style="background: linear-gradient(135deg, #34d399, #059669); color:#fff; border:none; box-shadow:0 0 15px rgba(52,211,153,0.4);">🚀 Update</button>
+      <button class="btn" id="btnImportLayout" title="Ganti Bentuk 3D sesuai Keyboard VIA JSON">⌨️ Layout VIA</button>
+      <button class="btn" id="btnImportSet" title="Import Settingan Backup">📂 Import</button>
+      <button class="btn" id="btnExportSet" title="Export Settingan Backup">💾 Export</button>
+      <button class="btn" id="btnStop"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>Stop All</button>
+    </div>
   </header>
   
   <div class="toolbar">
-    <div class="layers" id="layerTabs">
-       <button class="layer-btn active" data-layer="0">Layer 0</button>
-       <button class="layer-btn" data-layer="1">Layer 1</button>
-       <button class="layer-btn" data-layer="2">Layer 2</button>
-       <button class="layer-btn" data-layer="3">Layer 3</button>
+    <div class="layers" id="profileTabs">
+       <!-- Profile tabs will be injected here -->
     </div>
+    <button class="btn btn-sm" id="btnAddProfile" style="font-size: 12px; background: rgba(255,255,255,0.05);">+ Add Profile</button>
   </div>
 
   <main>
@@ -175,8 +177,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
        </div>
     </div>
     <div class="grid-title">
-      <span id="gridTitle">Layer 0 Sounds</span>
-      <span class="grid-hint">Fully Customizable Bindings</span>
+      <span id="gridTitle">Profile Sounds</span>
+      <span class="grid-hint">Custom Bindings per Profile</span>
     </div>
     <div class="grid" id="grid"></div>
     <div class="empty hidden" id="empty">
@@ -230,17 +232,20 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 <script>
 const $ = id => document.getElementById(id);
 let tiles = [];
+let profiles = [];
+let customLayout = []; 
+let currentProfile = "";
 let draft = null;
 let editingId = null;
 let capturing = false;
-let currentLayer = 0;
 const timers = {};
 
-const PAD_LAYOUT = [
-  [null,  "R1", "R2", "R3", "R4"],
-  [null,  "R5", "R6", "R7", "R8"],
-  [null,  "R9", "R10","R11","R12"],
-  ["ENC", "R13","R14","R15","R16"]
+// Default Dumbpad Layout if no custom imported
+const DEFAULT_LAYOUT = [
+  {id: "0,1", x: 1, y: 0, w: 1, h: 1}, {id: "0,2", x: 2, y: 0, w: 1, h: 1}, {id: "0,3", x: 3, y: 0, w: 1, h: 1}, {id: "0,4", x: 4, y: 0, w: 1, h: 1},
+  {id: "1,1", x: 1, y: 1, w: 1, h: 1}, {id: "1,2", x: 2, y: 1, w: 1, h: 1}, {id: "1,3", x: 3, y: 1, w: 1, h: 1}, {id: "1,4", x: 4, y: 1, w: 1, h: 1},
+  {id: "2,1", x: 1, y: 2, w: 1, h: 1}, {id: "2,2", x: 2, y: 2, w: 1, h: 1}, {id: "2,3", x: 3, y: 2, w: 1, h: 1}, {id: "2,4", x: 4, y: 2, w: 1, h: 1},
+  {id: "3,0", x: 0, y: 3, w: 1, h: 1}, {id: "3,1", x: 1, y: 3, w: 1, h: 1}, {id: "3,2", x: 2, y: 3, w: 1, h: 1}, {id: "3,3", x: 3, y: 3, w: 1, h: 1}, {id: "3,4", x: 4, y: 3, w: 1, h: 1}
 ];
 
 const api = () => window.pywebview.api;
@@ -252,26 +257,97 @@ function toast(msg){
 }
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 
-function switchLayer(l) {
-  currentLayer = parseInt(l);
-  document.querySelectorAll(".layer-btn").forEach(btn => btn.classList.toggle("active", parseInt(btn.dataset.layer) === currentLayer));
-  $("gridTitle").textContent = "Layer " + currentLayer + " Sounds";
+function renderProfiles() {
+  const container = $("profileTabs");
+  container.innerHTML = "";
+  profiles.forEach(p => {
+    const btn = document.createElement("button");
+    btn.className = "layer-btn" + (p === currentProfile ? " active" : "");
+    btn.textContent = p;
+    btn.onclick = () => switchProfile(p);
+    container.appendChild(btn);
+  });
+}
+
+function switchProfile(p) {
+  currentProfile = p;
+  renderProfiles();
+  $("gridTitle").textContent = p + " Sounds";
   renderAll();
 }
 
-document.querySelectorAll(".layer-btn").forEach(btn => btn.onclick = () => switchLayer(btn.dataset.layer));
+$("btnAddProfile").onclick = async () => {
+  const name = prompt("Masukkan nama Profile baru:");
+  if(name && name.trim() !== "" && !profiles.includes(name.trim())) {
+    profiles.push(name.trim());
+    await api().save_profiles(profiles);
+    switchProfile(name.trim());
+  }
+};
+
+// KLE Parser untuk file JSON VIA
+function parseKLE(layoutData) {
+  let parsed = [];
+  let cx = 0, cy = 0;
+  layoutData.forEach(row => {
+    if (Array.isArray(row)) {
+      cx = 0;
+      let w = 1, h = 1;
+      row.forEach(item => {
+        if (typeof item === 'object') {
+          if (item.x) cx += item.x;
+          if (item.y) cy += item.y;
+          if (item.w) w = item.w;
+          if (item.h) h = item.h;
+        } else if (typeof item === 'string') {
+          parsed.push({ id: item.trim(), x: cx, y: cy, w: w, h: h });
+          cx += w; w = 1; h = 1;
+        }
+      });
+      cy += 1;
+    }
+  });
+  return parsed;
+}
+
+$("btnImportLayout").onclick = async () => {
+  const fileData = await api().open_via_json();
+  if (fileData) {
+    try {
+      const parsed = parseKLE(fileData.layouts.keymap);
+      if (parsed.length > 0) {
+         customLayout = parsed;
+         await api().save_layout(customLayout);
+         renderAll();
+         toast("Layout Custom Berhasil Dimuat!");
+      }
+    } catch(e) {
+      toast("Format File VIA tidak didukung.");
+    }
+  }
+};
+
+$("btnExportSet").onclick = async () => {
+  const res = await api().export_config();
+  if (res && res.ok) toast("Settings Exported!");
+};
+$("btnImportSet").onclick = async () => {
+  const res = await api().import_config();
+  if (res && res.ok) {
+     tiles = res.tiles;
+     profiles = res.profiles;
+     if(res.layout && res.layout.length > 0) customLayout = res.layout;
+     switchProfile(profiles[0]);
+     toast("Settings Imported!");
+  }
+};
 
 function describeEventKey(e){
   const vk = e.keyCode || e.which || 0;
   if(!vk || [16,17,18,91,92].includes(vk)) return null;
   const code = e.code || "";
-  if(code.startsWith("Numpad")){
-    const tail = code.slice(6);
-    return {vk, key: "num" + tail.toLowerCase(), label: "Num " + tail};
-  }
-  if(/^F\d+$/.test(code)){
-    return {vk, key: "key:" + code.toLowerCase(), label: code};
-  }
+  if(code.startsWith("Numpad")){ return {vk, key: "num" + code.slice(6).toLowerCase(), label: "Num " + code.slice(6)}; }
+  if(/^F\d+$/.test(code)){ return {vk, key: "key:" + code.toLowerCase(), label: code}; }
   const clean = (e.key && e.key.trim()) ? e.key : (code || ("Key " + vk));
   const label = clean.length === 1 ? clean.toUpperCase() : clean.replace(/^Arrow/, "");
   return {vk, key: "vk:" + vk, label};
@@ -280,32 +356,41 @@ function describeEventKey(e){
 function render3DPad() {
   const container = $("dumbpad3d");
   container.innerHTML = "";
-  for (let r = 0; r < 4; r++) {
-    for (let c = 0; c < 5; c++) {
-      const slotCoord = PAD_LAYOUT[r][c];
-      const el = document.createElement("div");
-      if (!slotCoord) {
-        el.className = "pad-key empty";
-      } else {
-        el.className = "pad-key";
-        const tile = tiles.find(t => t.slotId === slotCoord && (t.layer || 0) === currentLayer);
-        
-        if (tile) {
-           el.innerHTML = `<div class="key-label">${esc(tile.keyLabel)}</div><div class="sound-label">${esc(tile.name)}</div>`;
-           el.dataset.id = tile.id;
-        } else {
-           el.innerHTML = `<div class="key-label" style="opacity:0.3; font-size: 15px;">+</div><div class="sound-label" style="color:var(--muted)">Custom</div>`;
-        }
-        el.onclick = () => openModal(tile ? tile.id : null, slotCoord);
-      }
-      container.appendChild(el);
+  const layoutToUse = (customLayout && customLayout.length > 0) ? customLayout : DEFAULT_LAYOUT;
+  
+  let maxX = 0, maxY = 0;
+  layoutToUse.forEach(k => {
+     if(k.x + k.w > maxX) maxX = k.x + k.w;
+     if(k.y + k.h > maxY) maxY = k.y + k.h;
+  });
+  
+  const U = 54; const GAP = 8;
+  container.style.width = (32 + maxX * U - GAP) + "px";
+  container.style.height = (32 + maxY * U - GAP) + "px";
+
+  layoutToUse.forEach(k => {
+    const el = document.createElement("div");
+    el.className = "pad-key";
+    el.style.left = (16 + k.x * U) + "px";
+    el.style.top = (16 + k.y * U) + "px";
+    el.style.width = (k.w * U - GAP) + "px";
+    el.style.height = (k.h * U - GAP) + "px";
+    
+    const tile = tiles.find(t => t.slotId === k.id && t.profile === currentProfile);
+    if (tile) {
+       el.innerHTML = `<div class="key-label">${esc(tile.keyLabel)}</div><div class="sound-label">${esc(tile.name)}</div>`;
+       el.dataset.id = tile.id;
+    } else {
+       el.innerHTML = `<div class="key-label" style="opacity:0.3; font-size: 15px;">+</div><div class="sound-label" style="color:var(--muted)">Custom</div>`;
     }
-  }
+    el.onclick = () => openModal(tile ? tile.id : null, k.id);
+    container.appendChild(el);
+  });
 }
 
 function renderGrid(){
   const grid = $("grid"); grid.innerHTML = "";
-  const layerTiles = tiles.filter(t => (t.layer || 0) === currentLayer);
+  const layerTiles = tiles.filter(t => t.profile === currentProfile);
   $("empty").classList.toggle("hidden", layerTiles.length > 0);
   $("count").textContent = layerTiles.length + " sounds";
   
@@ -329,7 +414,7 @@ function renderAll() { render3DPad(); renderGrid(); }
 
 function onPlay(id, ms){
   const t = tiles.find(x => x.id === id);
-  if (t && t.layer !== undefined && t.layer !== currentLayer) switchLayer(t.layer);
+  if (t && t.profile !== undefined && t.profile !== currentProfile) switchProfile(t.profile);
   clearTimeout(timers[id]);
   document.querySelectorAll(`[data-id="${id}"]`).forEach(el => { el.classList.remove("playing"); void el.offsetWidth; el.classList.add("playing"); });
   timers[id] = setTimeout(() => document.querySelectorAll(`[data-id="${id}"]`).forEach(el => el.classList.remove("playing")), ms);
@@ -348,7 +433,7 @@ function openModal(id, slotCoord){
   editingId = id || null;
   const t = id ? tiles.find(x => x.id === id) : null;
   if(t){ draft = Object.assign({}, t); } 
-  else { draft = { name:"", path:"", key:"", keyLabel:"", vk:0, start:0, end:10, duration:10, length:10, layer: currentLayer, slotId: slotCoord }; }
+  else { draft = { name:"", path:"", key:"", keyLabel:"", vk:0, start:0, end:10, duration:10, length:10, profile: currentProfile, slotId: slotCoord }; }
   
   $("modalTitle").textContent = t ? "Edit Custom Bind" : "Set Custom Bind";
   $("btnSave").textContent = "Save"; $("btnDelete").classList.toggle("hidden", !t);
@@ -381,7 +466,7 @@ $("btnBrowse").onclick = async () => {
 $("btnCapture").onclick = async () => {
   if(capturing){ await api().cancel_capture(); capturing = false; updateKeyUI(); return; }
   capturing = true;
-  $("btnCapture").textContent = "Mendengarkan... Tekan tombol Dumbpad sekarang!"; $("btnCapture").classList.add("listening");
+  $("btnCapture").textContent = "Mendengarkan... Tekan tombol Dumbpad!"; $("btnCapture").classList.add("listening");
   await api().start_capture();
 };
 
@@ -401,14 +486,11 @@ $("btnDelete").onclick = async () => {
 };
 
 $("btnStop").onclick = () => api().stop_all();
-
 $("btnUpdate").onclick = () => { api().open_url($("btnUpdate").dataset.url); };
 
 function showUpdate(ver, url) {
-  const btn = $("btnUpdate");
-  btn.textContent = "🚀 Update " + ver;
-  btn.dataset.url = url;
-  btn.classList.remove("hidden");
+  const btn = $("btnUpdate"); btn.textContent = "🚀 Update " + ver;
+  btn.dataset.url = url; btn.classList.remove("hidden");
 }
 
 window.addEventListener("keydown", async e => {
@@ -424,8 +506,11 @@ window.addEventListener("keydown", async e => {
 window.addEventListener("pywebviewready", async () => {
   const state = await api().get_state();
   tiles = state.tiles; 
+  profiles = state.profiles || ["Profile 1"];
+  currentProfile = profiles[0];
+  customLayout = state.layout || [];
   $("appVersion").textContent = state.version;
-  renderAll();
+  switchProfile(currentProfile);
   api().check_updates();
 });
 </script>
@@ -461,6 +546,8 @@ def resolve_vk(tile):
 class State:
     def __init__(self):
         self.tiles = []
+        self.profiles = ["Profile 1"]
+        self.custom_layout = []
         self.sounds = {}
         self.mci_stops = {}
         self.channels = {}
@@ -524,16 +611,23 @@ def init_audio():
 
 def persist():
     try:
-        with open(DATA_PATH, "w", encoding="utf-8") as f: json.dump({"version": 5, "tiles": state.tiles}, f, indent=2)
+        with open(DATA_PATH, "w", encoding="utf-8") as f: 
+            json.dump({"version": 7, "profiles": state.profiles, "tiles": state.tiles, "layout": state.custom_layout}, f, indent=2)
     except: pass
 
 def restore():
     if os.path.exists(DATA_PATH):
         try:
             with open(DATA_PATH, "r", encoding="utf-8") as f: d = json.load(f)
-            items = d.get("tiles", []) if isinstance(d, dict) else d
-            state.tiles = items
-        except: state.tiles = []
+            state.tiles = d.get("tiles", []) if isinstance(d, dict) else d
+            state.profiles = d.get("profiles", ["Profile 1"]) if isinstance(d, dict) else ["Profile 1"]
+            state.custom_layout = d.get("layout", []) if isinstance(d, dict) else []
+            for t in state.tiles:
+                if "layer" in t and "profile" not in t: t["profile"] = f"Layer {t['layer']}"
+        except: 
+            state.tiles, state.profiles, state.custom_layout = [], ["Profile 1"], []
+    else:
+        state.profiles, state.tiles, state.custom_layout = ["Profile 1"], [], []
 
 def push(js):
     if state.window:
@@ -583,7 +677,55 @@ def play_tile(tile):
 
 class Api:
     def get_state(self):
-        return {"tiles": state.tiles, "version": APP_VERSION}
+        return {"tiles": state.tiles, "profiles": state.profiles, "layout": state.custom_layout, "version": APP_VERSION}
+    
+    def save_profiles(self, profiles):
+        with state.lock: state.profiles = profiles; persist()
+        return True
+    
+    def save_layout(self, layout):
+        with state.lock: state.custom_layout = layout; persist()
+        return True
+
+    def export_config(self):
+        ft = getattr(webview, "FileDialog", None)
+        dialog = getattr(ft, "SAVE") if ft else getattr(webview, "SAVE_DIALOG")
+        res = state.window.create_file_dialog(dialog, save_filename="soundboard_backup.json", file_types=("JSON (*.json)",))
+        p = res[0] if isinstance(res, (list, tuple)) and res else res
+        if not p: return None
+        if not p.lower().endswith(".json"): p += ".json"
+        try:
+            with open(p, "w", encoding="utf-8") as f: 
+                json.dump({"version": 7, "profiles": state.profiles, "tiles": state.tiles, "layout": state.custom_layout}, f, indent=2)
+            return {"ok": True}
+        except: return {"error": "Failed to export"}
+
+    def import_config(self):
+        ft = getattr(webview, "FileDialog", None)
+        dialog = getattr(ft, "OPEN") if ft else getattr(webview, "OPEN_DIALOG")
+        res = state.window.create_file_dialog(dialog, allow_multiple=False, file_types=("JSON (*.json)", "All files (*.*)"))
+        p = res[0] if isinstance(res, (list, tuple)) and res else res
+        if not p: return None
+        try:
+            with open(p, "r", encoding="utf-8") as f: d = json.load(f)
+            with state.lock:
+                state.tiles = d.get("tiles", [])
+                state.profiles = d.get("profiles", ["Profile 1"])
+                state.custom_layout = d.get("layout", [])
+                persist()
+            trigger_hotkey_sync()
+            return {"ok": True, "tiles": state.tiles, "profiles": state.profiles, "layout": state.custom_layout}
+        except: return {"error": "Failed to import"}
+
+    def open_via_json(self):
+        ft = getattr(webview, "FileDialog", None)
+        dialog = getattr(ft, "OPEN") if ft else getattr(webview, "OPEN_DIALOG")
+        res = state.window.create_file_dialog(dialog, allow_multiple=False, file_types=("JSON (*.json)", "All files (*.*)"))
+        p = res[0] if isinstance(res, (list, tuple)) and res else res
+        if not p: return None
+        try:
+            with open(p, "r", encoding="utf-8") as f: return json.load(f)
+        except: return None
 
     def check_updates(self):
         def fetch():
@@ -597,12 +739,10 @@ class Api:
                     html_url = data.get("html_url", "")
                     if latest and latest != APP_VERSION:
                         push(f"showUpdate({json.dumps(latest)}, {json.dumps(html_url)})")
-            except:
-                pass
+            except: pass
         threading.Thread(target=fetch, daemon=True).start()
 
-    def open_url(self, url):
-        webbrowser.open(url)
+    def open_url(self, url): webbrowser.open(url)
     
     def pick_file(self):
         ft = getattr(webview, "FileDialog", None)
@@ -649,11 +789,8 @@ def main():
     set_app_id(); init_audio(); restore()
     t = threading.Thread(target=hotkey_worker, daemon=True); t.start(); state.hk_ready.wait(2.0)
     state.window = webview.create_window("Dumbpad Soundboard", html=HTML, js_api=Api(), width=1100, height=800, min_size=(760, 560), background_color="#0b0d12")
-    
     start_kwargs = {}
     if ICON_PATH and "icon" in inspect.signature(webview.start).parameters: start_kwargs["icon"] = ICON_PATH
-    webview.start(**start_kwargs); 
-    
-    stop_hotkeys(); t.join(1.0)
+    webview.start(**start_kwargs); stop_hotkeys(); t.join(1.0)
 
 if __name__ == "__main__": main()
