@@ -18,7 +18,7 @@ RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)
 DATA_PATH = os.path.join(APP_DIR, "soundboard_data.json")
 
 # URL UNTUK AUTO-UPDATE DARI GITHUB ANDA
-GITHUB_REPO = "SkyZP/DumbpadSoundboard"
+GITHUB_REPO = "SkyZP/streamapp"
 
 def get_current_version():
     v_path = os.path.join(RES_DIR, "version.txt")
