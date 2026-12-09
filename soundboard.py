@@ -10,11 +10,6 @@ import uuid
 import pygame
 import webview
 
-try:
-    import hid
-except ImportError:
-    hid = None
-
 APP_DIR = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
 RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)
 DATA_PATH = os.path.join(APP_DIR, "soundboard_data.json")
@@ -89,7 +84,7 @@ main::-webkit-scrollbar-thumb{background:#262c3b;border-radius:10px}
 .pad-key.playing .sound-label { color: #fff; }
 
 .grid-title { margin-bottom: 16px; font-size: 16px; color: var(--text); border-bottom: 1px solid var(--border); padding-bottom: 8px; display:flex; justify-content:space-between; align-items: center;}
-.grid-hint { font-size:12px; color:var(--ok); font-weight:bold; display:flex; align-items:center; gap:6px;}
+.grid-hint { font-size:12px; color:var(--muted); font-weight:normal; }
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:16px}
 .tile{position:relative;aspect-ratio:1/0.92;border-radius:18px;background:linear-gradient(160deg,var(--tile-hi),var(--tile));border:1px solid var(--border);padding:14px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;overflow:hidden;transition:transform .14s ease,border-color .2s ease;animation:pop .35s ease both}
 .tile:hover{border-color:rgba(124,92,255,.7);box-shadow:0 0 0 1px rgba(124,92,255,.35),0 10px 34px rgba(124,92,255,.25)}
@@ -124,6 +119,7 @@ input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(124,92,255,.2)}
 .capture{width:100%;height:54px;border-radius:14px;background:#0c0f15;border:1.5px dashed #3a4258;color:var(--muted);font:700 17px monospace;cursor:pointer;transition:all .2s ease}
 .capture:hover{border-color:var(--accent)}
 .capture.set{color:var(--accent2);border-style:solid;border-color:var(--border)}
+.capture.listening{border-color:var(--accent2);color:var(--accent2);animation:pulse 1s ease-in-out infinite;font-size:14px}
 input[type=range]{flex:1;-webkit-appearance:none;height:6px;border-radius:6px;background:#262c3b;outline:none}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));cursor:pointer;}
 .dur-num{width:88px!important;flex:none;text-align:center}
@@ -143,7 +139,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
       <div><h1>Dumbpad Soundboard</h1><p id="count">0 sounds</p></div>
     </div>
     <button class="btn" id="btnStop"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>Stop All</button>
-    <button class="btn" id="btnSync"><svg viewBox="0 0 24 24"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>Sync EEPROM</button>
   </header>
   
   <div class="toolbar">
@@ -163,23 +158,21 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
     </div>
     <div class="grid-title">
       <span id="gridTitle">Layer 0 Sounds</span>
-      <span class="grid-hint" id="syncStatus">
-        <svg style="width:16px;height:16px;fill:currentColor" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> Hardware VIA Synced
-      </span>
+      <span class="grid-hint">Fully Customizable Bindings</span>
     </div>
     <div class="grid" id="grid"></div>
     <div class="empty hidden" id="empty">
-       <div><h2>No sounds here</h2><p>Click a physical slot on the 3D model above to add a sound.</p></div>
+       <div><h2>No sounds here</h2><p>Click any physical slot on the 3D model above to map a custom key & sound.</p></div>
     </div>
   </main>
 </div>
 
 <div class="overlay" id="overlay">
   <div class="modal" id="modal">
-    <h2 id="modalTitle">Bind Sound</h2>
+    <h2 id="modalTitle">Custom Bind Sound</h2>
     <div class="field">
-      <label>Label</label>
-      <input type="text" id="inName" placeholder="Sound name" maxlength="60">
+      <label>Label / Sound Name</label>
+      <input type="text" id="inName" placeholder="Tulis nama efek suara" maxlength="60">
     </div>
     <div class="field">
       <label>Audio File</label>
@@ -189,8 +182,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
       </div>
     </div>
     <div class="field">
-      <label>Hardware Key (Auto Synced from VIA)</label>
-      <button class="capture set" id="btnCapture" style="pointer-events:none;"></button>
+      <label>Custom Key Trigger</label>
+      <button class="capture" id="btnCapture" title="Click this, then press your Dumbpad key!">Click to set Custom Key</button>
+      <div class="hint" style="color:var(--accent2); font-weight:bold;">Klik tombol di atas, lalu tekan tombol fisik di Dumbpad Anda untuk mengaitkannya!</div>
     </div>
     <div class="field">
       <label>Start Time (s)</label>
@@ -218,17 +212,18 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;heigh
 <script>
 const $ = id => document.getElementById(id);
 let tiles = [];
-let eepromMap = {}; // Format: "layer_row_col": "KeycodeLabel"
 let draft = null;
+let editingId = null;
+let capturing = false;
 let currentLayer = 0;
 const timers = {};
 
-// Posisi fisik baris dan kolom (sama persis dengan Dumbpad)
+// Koordinat Layout 3D (Tepat dengan fisik Dumbpad)
 const PAD_LAYOUT = [
-  [null,    "0_1", "0_2", "0_3", "0_4"],
-  [null,    "1_1", "1_2", "1_3", "1_4"],
-  [null,    "2_1", "2_2", "2_3", "2_4"],
-  ["3_0",   "3_1", "3_2", "3_3", "3_4"]
+  [null,  "R1", "R2", "R3", "R4"],
+  [null,  "R5", "R6", "R7", "R8"],
+  [null,  "R9", "R10","R11","R12"],
+  ["ENC", "R13","R14","R15","R16"]
 ];
 
 const api = () => window.pywebview.api;
@@ -250,9 +245,20 @@ function switchLayer(l) {
 
 document.querySelectorAll(".layer-btn").forEach(btn => btn.onclick = () => switchLayer(btn.dataset.layer));
 
-function getSlotKeyLabel(slotCoord) {
-  const code = currentLayer + "_" + slotCoord;
-  return eepromMap[code] || "Empty";
+function describeEventKey(e){
+  const vk = e.keyCode || e.which || 0;
+  if(!vk || [16,17,18,91,92].includes(vk)) return null;
+  const code = e.code || "";
+  if(code.startsWith("Numpad")){
+    const tail = code.slice(6);
+    return {vk, key: "num" + tail.toLowerCase(), label: "Num " + tail};
+  }
+  if(/^F\d+$/.test(code)){
+    return {vk, key: "key:" + code.toLowerCase(), label: code};
+  }
+  const clean = (e.key && e.key.trim()) ? e.key : (code || ("Key " + vk));
+  const label = clean.length === 1 ? clean.toUpperCase() : clean.replace(/^Arrow/, "");
+  return {vk, key: "vk:" + vk, label};
 }
 
 function render3DPad() {
@@ -266,17 +272,15 @@ function render3DPad() {
         el.className = "pad-key empty";
       } else {
         el.className = "pad-key";
-        const keyLabel = getSlotKeyLabel(slotCoord);
         const tile = tiles.find(t => t.slotId === slotCoord && (t.layer || 0) === currentLayer);
         
-        el.innerHTML = `<div class="key-label">${esc(keyLabel)}</div>`;
         if (tile) {
-           el.innerHTML += `<div class="sound-label">${esc(tile.name)}</div>`;
+           el.innerHTML = `<div class="key-label">${esc(tile.keyLabel)}</div><div class="sound-label">${esc(tile.name)}</div>`;
            el.dataset.id = tile.id;
         } else {
-           el.innerHTML += `<div class="sound-label" style="color:var(--muted)">+ Add</div>`;
+           el.innerHTML = `<div class="key-label" style="opacity:0.3; font-size: 15px;">+</div><div class="sound-label" style="color:var(--muted)">Custom</div>`;
         }
-        el.onclick = () => openModal(tile ? tile.id : null, slotCoord, keyLabel);
+        el.onclick = () => openModal(tile ? tile.id : null, slotCoord);
       }
       container.appendChild(el);
     }
@@ -293,14 +297,13 @@ function renderGrid(){
     const el = document.createElement("div");
     el.className = "tile" + (t.missing ? " missing" : "");
     el.dataset.id = t.id; el.style.animationDelay = (i * 25) + "ms";
-    const keyDisplay = getSlotKeyLabel(t.slotId);
 
     el.innerHTML =
-      '<div class="tile-top"><div class="key">' + esc(keyDisplay) + '</div>' +
+      '<div class="tile-top"><div class="key">' + esc(t.keyLabel || "—") + '</div>' +
       '<div class="play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div></div>' +
       '<div class="tile-bottom"><div class="tile-name">' + esc(t.name) + '</div></div>';
     
-    el.addEventListener("click", () => openModal(t.id, t.slotId, keyDisplay));
+    el.addEventListener("click", () => openModal(t.id, t.slotId));
     el.querySelector(".play").addEventListener("click", e => { e.stopPropagation(); api().preview(t.id); });
     grid.appendChild(el);
   });
@@ -318,16 +321,24 @@ function onPlay(id, ms){
 function onStop(id){ clearTimeout(timers[id]); document.querySelectorAll(`[data-id="${id}"]`).forEach(el => el.classList.remove("playing")); }
 function onStopAll(){ Object.keys(timers).forEach(k => clearTimeout(timers[k])); document.querySelectorAll(".playing").forEach(e => e.classList.remove("playing")); }
 
-function openModal(id, slotCoord, keyLabel){
+function updateKeyUI(){
+  const b = $("btnCapture");
+  b.classList.remove("listening");
+  if(draft.vk || draft.key){ b.textContent = draft.keyLabel || draft.key; b.classList.add("set"); } 
+  else { b.textContent = "Click to set Custom Key"; b.classList.remove("set"); }
+}
+
+function openModal(id, slotCoord){
   editingId = id || null;
   const t = id ? tiles.find(x => x.id === id) : null;
   if(t){ draft = Object.assign({}, t); } 
-  else { draft = { name:"", path:"", start:0, end:10, duration:10, length:10, layer: currentLayer, slotId: slotCoord }; }
+  else { draft = { name:"", path:"", key:"", keyLabel:"", vk:0, start:0, end:10, duration:10, length:10, layer: currentLayer, slotId: slotCoord }; }
   
-  $("modalTitle").textContent = t ? "Edit Sound" : "Bind Sound";
+  $("modalTitle").textContent = t ? "Edit Custom Bind" : "Set Custom Bind";
   $("btnSave").textContent = "Save"; $("btnDelete").classList.toggle("hidden", !t);
   $("inName").value = draft.name; 
-  $("btnCapture").textContent = keyLabel || "Unmapped in VIA";
+  
+  updateKeyUI();
   
   const fp = $("filePath");
   if(draft.path){ fp.textContent = draft.path; fp.classList.add("set"); } 
@@ -336,7 +347,10 @@ function openModal(id, slotCoord, keyLabel){
   $("overlay").classList.add("open");
 }
 
-function closeModal(){ $("overlay").classList.remove("open"); }
+function closeModal(){ 
+  if(capturing){ api().cancel_capture(); capturing = false; }
+  $("overlay").classList.remove("open"); 
+}
 $("btnCancel").onclick = closeModal;
 $("overlay").addEventListener("mousedown", e => { if(e.target === $("overlay")) closeModal(); });
 
@@ -349,8 +363,16 @@ $("btnBrowse").onclick = async () => {
   $("filePath").textContent = r.path; $("filePath").classList.add("set");
 };
 
+$("btnCapture").onclick = async () => {
+  if(capturing){ await api().cancel_capture(); capturing = false; updateKeyUI(); return; }
+  capturing = true;
+  $("btnCapture").textContent = "Mendengarkan... Tekan tombol Dumbpad sekarang!"; $("btnCapture").classList.add("listening");
+  await api().start_capture();
+};
+
 $("btnSave").onclick = async () => {
-  if(!draft.path){ toast("Select an audio file first"); return; }
+  if(!draft.path){ toast("Pilih Audio File dulu!"); return; }
+  if(!draft.vk && !draft.key){ toast("Atur Custom Key Trigger dulu!"); return; }
   draft.name = $("inName").value.trim(); draft.id = editingId;
   const r = await api().save_tile(draft);
   if(r && r.error){ toast(r.error); return; }
@@ -364,50 +386,50 @@ $("btnDelete").onclick = async () => {
 };
 
 $("btnStop").onclick = () => api().stop_all();
-$("btnSync").onclick = async () => {
-  $("syncStatus").innerHTML = "Syncing with hardware...";
-  $("syncStatus").style.color = "var(--muted)";
-  const r = await api().sync_eeprom();
-  if(r.ok) { eepromMap = r.map; renderAll(); $("syncStatus").innerHTML = `<svg style="width:16px;height:16px;fill:currentColor" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> Hardware VIA Synced`; $("syncStatus").style.color = "var(--ok)"; toast("EEPROM Synced!"); }
-  else { $("syncStatus").innerHTML = "Sync Failed (Not connected)"; $("syncStatus").style.color = "var(--danger)"; toast("Hardware not found"); }
-};
+
+window.addEventListener("keydown", async e => {
+  if(capturing){
+    e.preventDefault(); e.stopPropagation();
+    const info = describeEventKey(e); if(!info) return;
+    capturing = false; draft.vk = info.vk; draft.key = info.key; draft.keyLabel = info.label;
+    updateKeyUI(); await api().cancel_capture(); return;
+  }
+  if(e.key === "Escape" && $("overlay").classList.contains("open")) closeModal();
+}, true);
 
 window.addEventListener("pywebviewready", async () => {
   const state = await api().get_state();
-  tiles = state.tiles; eepromMap = state.eepromMap; renderAll();
+  tiles = state.tiles; renderAll();
 });
 </script>
 </body>
 </html>
 """
 
-# QMK VIA Keycode Translation Map
-QMK_TO_VK = {
-    0x04: (65, "A"), 0x05: (66, "B"), 0x06: (67, "C"), 0x07: (68, "D"), 0x08: (69, "E"), 0x09: (70, "F"),
-    0x0A: (71, "G"), 0x0B: (72, "H"), 0x0C: (73, "I"), 0x0D: (74, "J"), 0x0E: (75, "K"), 0x0F: (76, "L"),
-    0x10: (77, "M"), 0x11: (78, "N"), 0x12: (79, "O"), 0x13: (80, "P"), 0x14: (81, "Q"), 0x15: (82, "R"),
-    0x16: (83, "S"), 0x17: (84, "T"), 0x18: (85, "U"), 0x19: (86, "V"), 0x1A: (87, "W"), 0x1B: (88, "X"),
-    0x1C: (89, "Y"), 0x1D: (90, "Z"), 0x1E: (49, "1"), 0x1F: (50, "2"), 0x20: (51, "3"), 0x21: (52, "4"),
-    0x22: (53, "5"), 0x23: (54, "6"), 0x24: (55, "7"), 0x25: (56, "8"), 0x26: (57, "9"), 0x27: (48, "0"),
-    0x28: (13, "Enter"), 0x29: (27, "Esc"), 0x2A: (8, "Bksp"), 0x2B: (9, "Tab"), 0x2C: (32, "Space"),
-    0x3A: (112, "F1"), 0x3B: (113, "F2"), 0x3C: (114, "F3"), 0x3D: (115, "F4"), 0x3E: (116, "F5"), 0x3F: (117, "F6"),
-    0x40: (118, "F7"), 0x41: (119, "F8"), 0x42: (120, "F9"), 0x43: (121, "F10"), 0x44: (122, "F11"), 0x45: (123, "F12"),
-    0x46: (44, "Print"), 0x4C: (46, "Del"), 0x4F: (39, "Right"), 0x50: (37, "Left"), 0x51: (40, "Down"), 0x52: (38, "Up"),
-    0x59: (97, "Num 1"), 0x5A: (98, "Num 2"), 0x5B: (99, "Num 3"), 0x5C: (100, "Num 4"), 0x5D: (101, "Num 5"),
-    0x5E: (102, "Num 6"), 0x5F: (103, "Num 7"), 0x60: (104, "Num 8"), 0x61: (105, "Num 9"), 0x62: (96, "Num 0"),
-    0x68: (124, "F13"), 0x69: (125, "F14"), 0x6A: (126, "F15"), 0x6B: (127, "F16"), 0x6C: (128, "F17"),
-    0x6D: (129, "F18"), 0x6E: (130, "F19"), 0x6F: (131, "F20"), 0x70: (132, "F21"), 0x71: (133, "F22"),
-    0x72: (134, "F23"), 0x73: (135, "F24"), 0x7F: (173, "Mute"), 0x80: (175, "Vol+"), 0x81: (174, "Vol-"),
-    0xE8: (179, "Play")
+KEY_TO_VK = {
+    "num0": 96, "num1": 97, "num2": 98, "num3": 99, "num4": 100, "num5": 101, "num6": 102,
+    "num7": 103, "num8": 104, "num9": 105, "num*": 106, "num+": 107, "num-": 109, "num.": 110,
+    "num/": 111, "numenter": 13, "space": 32, "enter": 13, "tab": 9, "backspace": 8,
+    "delete": 46, "insert": 45, "home": 36, "end": 35, "page_up": 33, "page_down": 34,
+    "up": 38, "down": 40, "left": 37, "right": 39, "esc": 27, ";": 186, "=": 187, ",": 188,
+    "-": 189, ".": 190, "/": 191, "`": 192, "[": 219, "\\": 220, "]": 221, "'": 222,
 }
+for _i in range(1, 25): KEY_TO_VK["f" + str(_i)] = 111 + _i
 
-def translate_keycode(kc):
-    # QMK Layer Toggle MO/TG (0x5100, 0x5200 dll)
-    if (kc & 0xFF00) == 0x5100 or (kc & 0xFF00) == 0x5200:
-        return (0, f"Layer {(kc & 0x00FF)}")
-    if kc in QMK_TO_VK:
-        return QMK_TO_VK[kc]
-    return (0, f"0x{kc:04X}")
+def resolve_vk(tile):
+    vk = tile.get("vk")
+    if isinstance(vk, int) and vk > 0: return vk
+    key = str(tile.get("key", "")).strip().lower()
+    if not key: return None
+    if key.startswith("vk:"):
+        try: return int(key[3:])
+        except ValueError: return None
+    if key.startswith("key:"): key = key[4:]
+    if key in KEY_TO_VK: return KEY_TO_VK[key]
+    if len(key) == 1:
+        if "0" <= key <= "9": return ord(key)
+        if "a" <= key <= "z": return ord(key.upper())
+    return None
 
 class State:
     def __init__(self):
@@ -415,7 +437,7 @@ class State:
         self.sounds = {}
         self.mci_stops = {}
         self.channels = {}
-        self.eeprom_map = {} 
+        self.capturing = False
         self.lock = threading.RLock()
         self.window = None
         self.hk_thread_id = 0
@@ -431,45 +453,10 @@ def trigger_hotkey_sync():
         try: ctypes.windll.user32.PostThreadMessageW(state.hk_thread_id, WM_APP_SYNC, 0, 0)
         except Exception: pass
 
-def read_via_eeprom():
-    if not hid: return False
-    synced_map = {}
-    try:
-        for devinfo in hid.enumerate():
-            if devinfo.get('usage_page') == 0xFF60:
-                dev = hid.device()
-                dev.open_path(devinfo['path'])
-                dev.set_nonblocking(0)
-                
-                # Baca layer 0, 1, 2, 3
-                for layer in range(4):
-                    for r in range(4):
-                        for c in range(5):
-                            # Skip koordinat yang fisik gak ada di dumbpad
-                            if (r == 0 and c == 0) or (r == 1 and c == 0) or (r == 2 and c == 0): continue
-                            
-                            buf = bytearray([0] * 33)
-                            buf[1] = 0x12 # id_dynamic_keymap_get_keycode
-                            buf[2] = layer
-                            buf[3] = r
-                            buf[4] = c
-                            dev.write(buf)
-                            res = dev.read(32, timeout_ms=100)
-                            
-                            if res and res[0] == 0x12:
-                                keycode = (res[4] << 8) | res[5]
-                                vk, label = translate_keycode(keycode)
-                                code = f"{layer}_{r}_{c}"
-                                synced_map[code] = { "vk": vk, "label": label }
-                
-                dev.close()
-                with state.lock:
-                    state.eeprom_map = synced_map
-                trigger_hotkey_sync()
-                return True
-    except Exception as e:
-        pass
-    return False
+def stop_hotkeys():
+    if sys.platform == "win32" and state.hk_thread_id:
+        try: ctypes.windll.user32.PostThreadMessageW(state.hk_thread_id, WM_QUIT, 0, 0)
+        except Exception: pass
 
 def hotkey_worker():
     if sys.platform != "win32": state.hk_ready.set(); return
@@ -483,14 +470,9 @@ def hotkey_worker():
         for hk_id in list(registered.keys()): user32.UnregisterHotKey(None, hk_id)
         registered.clear()
         with state.lock:
-            # Register hotkeys based on EEPROM mapping!
-            vks_to_reg = set()
-            for t in state.tiles:
-                code = f"{t.get('layer', 0)}_{t.get('slotId')}"
-                if code in state.eeprom_map and state.eeprom_map[code]["vk"] > 0:
-                    vks_to_reg.add(state.eeprom_map[code]["vk"])
-            
-        for idx, vk in enumerate(sorted(vks_to_reg), start=1):
+            if state.capturing: return
+            vks = sorted({vk for t in state.tiles if (vk := resolve_vk(t)) is not None})
+        for idx, vk in enumerate(vks, start=1):
             if user32.RegisterHotKey(None, idx, MOD_NOREPEAT, vk) or user32.RegisterHotKey(None, idx, 0, vk):
                 registered[idx] = vk
 
@@ -504,17 +486,18 @@ def hotkey_worker():
             vk = registered.get(int(msg.wParam))
             if vk is not None:
                 with state.lock:
-                    # Cari tile mana yang cocok dengan VK dari layer/slot ini
-                    for t in state.tiles:
-                        code = f"{t.get('layer', 0)}_{t.get('slotId')}"
-                        if code in state.eeprom_map and state.eeprom_map[code]["vk"] == vk:
-                            play_tile(t)
-                            
+                    if state.capturing: continue
+                    matches = [t for t in state.tiles if resolve_vk(t) == vk]
+                for tile in matches: play_tile(tile)
     for hk_id in list(registered.keys()): user32.UnregisterHotKey(None, hk_id)
+
+def init_audio():
+    try: pygame.mixer.pre_init(44100, -16, 2, 512); pygame.mixer.init(); pygame.mixer.set_num_channels(48)
+    except Exception: pass
 
 def persist():
     try:
-        with open(DATA_PATH, "w", encoding="utf-8") as f: json.dump({"version": 4, "tiles": state.tiles}, f, indent=2)
+        with open(DATA_PATH, "w", encoding="utf-8") as f: json.dump({"version": 5, "tiles": state.tiles}, f, indent=2)
     except: pass
 
 def restore():
@@ -562,18 +545,20 @@ def play_tile(tile):
         threading.Thread(target=play_mci_worker, args=(tile["id"], path, ev), daemon=True).start()
         push("onPlay(%s, %d)" % (json.dumps(tile["id"]), 3000))
         return
+    
+    # Fallback to pygame for mac/linux
+    try:
+        if path not in state.sounds: state.sounds[path] = pygame.mixer.Sound(path)
+        snd = state.sounds[path]
+        ch = snd.play()
+        if ch: state.channels[tile["id"]] = ch
+        push("onPlay(%s, %d)" % (json.dumps(tile["id"]), 3000))
+    except: pass
 
 class Api:
     def get_state(self):
-        read_via_eeprom()
-        ui_map = {k: v["label"] for k, v in state.eeprom_map.items()}
-        return {"tiles": state.tiles, "eepromMap": ui_map}
+        return {"tiles": state.tiles}
     
-    def sync_eeprom(self):
-        ok = read_via_eeprom()
-        ui_map = {k: v["label"] for k, v in state.eeprom_map.items()}
-        return {"ok": ok, "map": ui_map}
-
     def pick_file(self):
         ft = getattr(webview, "FileDialog", None)
         dialog = getattr(ft, "OPEN") if ft else getattr(webview, "OPEN_DIALOG")
@@ -581,6 +566,14 @@ class Api:
         p = res[0] if isinstance(res, (list, tuple)) and res else res
         if not p: return None
         return {"path": p, "length": 10, "name": os.path.splitext(os.path.basename(p))[0]}
+
+    def start_capture(self):
+        with state.lock: state.capturing = True
+        trigger_hotkey_sync(); return True
+
+    def cancel_capture(self):
+        with state.lock: state.capturing = False
+        trigger_hotkey_sync(); return True
 
     def save_tile(self, data):
         with state.lock:
@@ -608,10 +601,14 @@ class Api:
         state.mci_stops.clear(); push("onStopAll()"); return True
 
 def main():
-    set_app_id(); restore()
+    set_app_id(); init_audio(); restore()
     t = threading.Thread(target=hotkey_worker, daemon=True); t.start(); state.hk_ready.wait(2.0)
     state.window = webview.create_window("Dumbpad Soundboard", html=HTML, js_api=Api(), width=1100, height=800, min_size=(760, 560), background_color="#0b0d12")
-    webview.start(); 
+    
+    start_kwargs = {}
+    if ICON_PATH and "icon" in inspect.signature(webview.start).parameters: start_kwargs["icon"] = ICON_PATH
+    webview.start(**start_kwargs); 
+    
     stop_hotkeys(); t.join(1.0)
 
 if __name__ == "__main__": main()
