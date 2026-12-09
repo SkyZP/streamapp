@@ -16,7 +16,7 @@ APP_DIR = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else 
 RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)
 DATA_PATH = os.path.join(APP_DIR, "soundboard_data.json")
 
-GITHUB_REPO = "SkyZP/streamapp
+GITHUB_REPO = "SkyZP/streamapp"
 
 def get_current_version():
     v_path = os.path.join(RES_DIR, "version.txt")
