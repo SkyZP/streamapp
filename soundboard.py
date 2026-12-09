@@ -7,9 +7,15 @@ import sys
 import threading
 import time
 import uuid
+import colorsys
 
 import pygame
 import webview
+
+try:
+    import hid
+except ImportError:
+    hid = None
 
 APP_DIR = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
 RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)
@@ -39,7 +45,7 @@ HTML = r"""<!DOCTYPE html>
 :root{
   --bg:#0b0d12;--panel:#12151c;--tile:#171b24;--tile-hi:#1d2230;--border:#262c3b;
   --text:#e8ebf3;--muted:#7d869c;--accent:#7c5cff;--accent2:#22d3ee;--danger:#ff4d6d;--ok:#34d399;
-  --pad-glow: #7c5cff; /* Default RGB */
+  --pad-glow: #7c5cff;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
@@ -90,28 +96,29 @@ main{flex:1;overflow-y:auto;padding:26px}
 main::-webkit-scrollbar{width:10px}
 main::-webkit-scrollbar-thumb{background:#262c3b;border-radius:10px}
 
-/* 3D DUMBPAD CSS */
+/* 3D DUMBPAD CSS (TIDAK TIDUR LAGI) */
 .dumbpad-section {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  margin-bottom: 30px; position: relative;
+  margin-bottom: 30px; position: relative; margin-top: 15px;
 }
 .pad-wrapper {
-  perspective: 1200px; padding: 20px;
+  perspective: 1000px; padding: 20px;
 }
 .pad-3d {
   display: grid;
   grid-template-columns: repeat(5, 54px);
   grid-template-rows: repeat(4, 54px);
   gap: 8px;
-  background: #dbccc0; /* Base Case Color */
+  background: #dbccc0;
   padding: 16px;
   border-radius: 12px;
-  transform: rotateX(55deg) rotateZ(-15deg);
+  /* Posisi diubah agar menghadap ke depan layaknya gambar referensi */
+  transform: rotateX(10deg) scale(1.05); 
   transform-style: preserve-3d;
   box-shadow: 
-    -12px 18px 25px rgba(0,0,0,0.6),
-    inset -2px -2px 10px rgba(0,0,0,0.2),
-    inset 2px 2px 10px rgba(255,255,255,0.7);
+    0px 20px 30px rgba(0,0,0,0.7),
+    inset -2px -2px 10px rgba(0,0,0,0.1),
+    inset 2px 2px 10px rgba(255,255,255,0.8);
   position: relative;
   transition: box-shadow 0.3s ease;
 }
@@ -119,7 +126,7 @@ main::-webkit-scrollbar-thumb{background:#262c3b;border-radius:10px}
   content: "";
   position: absolute;
   top: 10px; left: 10px; right: 10px; bottom: 10px;
-  background: #252322; /* Inner Plate */
+  background: #252322;
   border-radius: 8px;
   transform: translateZ(1px);
   box-shadow: inset 0 5px 15px rgba(0,0,0,0.9);
@@ -128,12 +135,12 @@ main::-webkit-scrollbar-thumb{background:#262c3b;border-radius:10px}
   background: #232221;
   border: 1px solid #1a1919;
   border-radius: 5px;
-  transform: translateZ(12px);
+  transform: translateZ(10px);
   display: flex; flex-direction: column;
   align-items: center; justify-content: center;
   color: #dfcdc0;
   box-shadow: 
-    -3px 5px 6px rgba(0,0,0,0.6),
+    0px 4px 6px rgba(0,0,0,0.8),
     inset 0 1px 2px rgba(255,255,255,0.15);
   transition: all 0.15s ease;
   position: relative;
@@ -141,22 +148,20 @@ main::-webkit-scrollbar-thumb{background:#262c3b;border-radius:10px}
   cursor: pointer;
   user-select: none;
 }
-/* RGB Underglow */
 .pad-key::after {
   content: ""; position: absolute; inset: -4px;
   background: var(--pad-glow, transparent);
   filter: blur(10px); opacity: 0.35;
-  z-index: -1; transform: translateZ(-6px);
+  z-index: -1; transform: translateZ(-5px);
   border-radius: 8px; transition: all 0.3s ease;
 }
 .pad-key.empty { visibility: hidden; pointer-events: none; }
 .pad-key.empty::after { display: none; }
-.pad-key:hover { transform: translateZ(15px); background: #2c2a29; }
+.pad-key:hover { transform: translateZ(13px); background: #2c2a29; }
 .pad-key:hover::after { opacity: 0.7; }
-.pad-key:active { transform: translateZ(4px); box-shadow: -1px 2px 3px rgba(0,0,0,0.8); }
+.pad-key:active { transform: translateZ(3px); box-shadow: 0px 1px 3px rgba(0,0,0,0.8); }
 .pad-key.playing { background: var(--pad-glow); color: #fff; text-shadow: 0 0 5px rgba(0,0,0,0.5); }
 .pad-key.playing::after { opacity: 1; filter: blur(15px); inset: -6px; }
-
 .key-label { font-size: 11px; font-weight: 800; opacity: 0.9; }
 .sound-label { 
   font-size: 8.5px; color: var(--accent2); margin-top: 3px; 
@@ -165,7 +170,8 @@ main::-webkit-scrollbar-thumb{background:#262c3b;border-radius:10px}
 .pad-key.playing .sound-label { color: #fff; }
 
 /* NORMAL GRID */
-.grid-title { margin-bottom: 16px; font-size: 16px; color: var(--text); border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.grid-title { margin-bottom: 16px; font-size: 16px; color: var(--text); border-bottom: 1px solid var(--border); padding-bottom: 8px; display:flex; justify-content:space-between;}
+.grid-hint { font-size:12px; color:var(--danger); font-weight:normal;}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:16px}
 .tile{position:relative;aspect-ratio:1/0.92;border-radius:18px;background:linear-gradient(160deg,var(--tile-hi),var(--tile));border:1px solid var(--border);padding:14px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;overflow:hidden;transition:transform .14s ease,border-color .2s ease,box-shadow .25s ease,background .25s ease;animation:pop .35s ease both}
 .tile::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 0%,rgba(124,92,255,.22),transparent 65%);opacity:0;transition:opacity .25s ease}
@@ -241,8 +247,8 @@ input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.2)}
        <button class="layer-btn" data-layer="3">Layer 3</button>
     </div>
     <div class="rgb-controls">
-       <label>RGB Style:</label>
-       <div class="color-picker-wrap">
+       <label>RGB Hardware Sync:</label>
+       <div class="color-picker-wrap" title="Changes physical Dumbpad color">
          <input type="color" id="rgbPicker" value="#7c5cff">
        </div>
        <button id="btnResetRgb" class="btn btn-sm">Reset</button>
@@ -258,7 +264,10 @@ input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.2)}
        </div>
     </div>
     
-    <div class="grid-title" id="gridTitle">Layer 0 Sounds</div>
+    <div class="grid-title">
+      <span id="gridTitle">Layer 0 Sounds</span>
+      <span class="grid-hint">Note: You MUST bind keys in this app to trigger sounds</span>
+    </div>
     <div class="grid" id="grid"></div>
     <div class="empty hidden" id="empty">
        <div><h2>No sounds on this layer</h2><p>Click a physical key on the 3D model above to map a sound.</p></div>
@@ -281,8 +290,9 @@ input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.2)}
       </div>
     </div>
     <div class="field">
-      <label>Dumbpad Key</label>
-      <button class="capture" id="btnCapture">Click to bind a key</button>
+      <label>Keyboard Shortcut Trigger</label>
+      <button class="capture" id="btnCapture" title="Press the actual Dumbpad key to sync it">Click to bind a key</button>
+      <div class="hint" style="color:var(--accent2); font-weight:bold;">Important: Click above, then press the matching physical key on your Dumbpad so the app knows which keycode is used on this Layer!</div>
     </div>
     <div class="field">
       <label>Start Time (seconds)</label>
@@ -324,16 +334,7 @@ const PAD_LAYOUT = [
   ["Mute", "Brght+","Brght-", "TG(0)", "TG(1)"]
 ];
 
-const DEFAULT_KEYS = {
-  "F13": "key:f13", "F14": "key:f14", "F4": "key:f4", "F16": "key:f16",
-  "F17": "key:f17", "F18": "key:f18", "F19": "key:f19", "F20": "key:f20",
-  "Play": "vk:179", "F22": "key:f22", "F23": "key:f23", "Print": "vk:44",
-  "Mute": "vk:173", "Brght+": "vk:175", "Brght-": "vk:174",
-  "TG(0)": "vk:0", "TG(1)": "vk:0" 
-};
-
 const api = () => window.pywebview.api;
-
 function fmt(s){ return (Math.round(s * 10) / 10).toFixed(1) + "s"; }
 
 function toast(msg){
@@ -415,7 +416,6 @@ function render3DPad() {
            el.innerHTML += `<div class="sound-label" title="${esc(tile.name)}">${esc(tile.name)}</div>`;
            el.dataset.id = tile.id;
         }
-        
         el.onclick = () => openModal(tile ? tile.id : null, slotId);
       }
       container.appendChild(el);
@@ -427,7 +427,6 @@ function renderGrid(){
   const grid = $("grid");
   grid.innerHTML = "";
   const layerTiles = tiles.filter(t => (t.layer || 0) === currentLayer);
-  
   $("empty").classList.toggle("hidden", layerTiles.length > 0);
   $("count").textContent = layerTiles.length + (layerTiles.length === 1 ? " sound" : " sounds");
   
@@ -436,13 +435,10 @@ function renderGrid(){
     el.className = "tile" + (t.missing ? " missing" : "");
     el.dataset.id = t.id;
     el.style.animationDelay = (i * 25) + "ms";
-    
     const start = t.start || 0;
     const end = t.end > 0 ? t.end : (t.duration > 0 ? t.duration : t.length);
     const playDur = Math.max(0.1, end - start);
-    
     let meta = t.missing ? "File missing" : (start > 0.05 || (t.length > 0 && end < t.length - 0.08) ? fmt(playDur) + " (" + fmt(start) + "–" + fmt(end) + ")" : fmt(playDur));
-    
     const keyDisplay = t.slotId ? (t.slotId + " (3D)") : (t.keyLabel || "—");
 
     el.innerHTML =
@@ -456,28 +452,16 @@ function renderGrid(){
   });
 }
 
-function renderAll() {
-  render3DPad();
-  renderGrid();
-}
-
-function setTiles(list){
-  tiles = list;
-  renderAll();
-}
+function renderAll() { render3DPad(); renderGrid(); }
+function setTiles(list){ tiles = list; renderAll(); }
 
 function onPlay(id, ms){
   const t = tiles.find(x => x.id === id);
-  // Auto-switch layer if sound from different layer is played!
-  if (t && t.layer !== undefined && t.layer !== currentLayer) {
-     switchLayer(t.layer);
-  }
+  if (t && t.layer !== undefined && t.layer !== currentLayer) switchLayer(t.layer);
   
   clearTimeout(timers[id]);
   document.querySelectorAll(`[data-id="${id}"]`).forEach(el => {
-    el.classList.remove("playing");
-    void el.offsetWidth;
-    el.classList.add("playing");
+    el.classList.remove("playing"); void el.offsetWidth; el.classList.add("playing");
   });
   timers[id] = setTimeout(() => {
     document.querySelectorAll(`[data-id="${id}"]`).forEach(el => el.classList.remove("playing"));
@@ -496,8 +480,7 @@ function onStopAll(){
 
 function updateTrimHint(){
   if(draft.length > 0){
-    const activeDur = Math.max(0.1, draft.end - draft.start);
-    $("durHint").textContent = "Original: " + fmt(draft.length) + " · Playing: " + fmt(activeDur) + " (" + fmt(draft.start) + " to " + fmt(draft.end) + ")";
+    $("durHint").textContent = "Original: " + fmt(draft.length) + " · Playing: " + fmt(Math.max(0.1, draft.end - draft.start)) + " (" + fmt(draft.start) + " to " + fmt(draft.end) + ")";
   } else {
     $("durHint").textContent = "Select a file to trim start & end.";
   }
@@ -505,13 +488,8 @@ function updateTrimHint(){
 
 function updateFileUI(){
   const fp = $("filePath");
-  if(draft.path){
-    fp.textContent = draft.path;
-    fp.classList.add("set");
-  } else {
-    fp.textContent = "No file selected";
-    fp.classList.remove("set");
-  }
+  if(draft.path){ fp.textContent = draft.path; fp.classList.add("set"); } 
+  else { fp.textContent = "No file selected"; fp.classList.remove("set"); }
   const max = draft.length > 0 ? draft.length : 10;
   $("inStartRange").max = $("inStart").max = Math.max(0, max - 0.1);
   $("inEndRange").max = $("inEnd").max = max;
@@ -525,13 +503,8 @@ function updateFileUI(){
 function updateKeyUI(){
   const b = $("btnCapture");
   b.classList.remove("listening");
-  if(draft.vk || draft.key){
-    b.textContent = draft.keyLabel || draft.key;
-    b.classList.add("set");
-  } else {
-    b.textContent = "Click to bind a key";
-    b.classList.remove("set");
-  }
+  if(draft.vk || draft.key){ b.textContent = draft.keyLabel || draft.key; b.classList.add("set"); } 
+  else { b.textContent = "Click to bind a key"; b.classList.remove("set"); }
 }
 
 function openModal(id, targetSlotId = null){
@@ -542,19 +515,11 @@ function openModal(id, targetSlotId = null){
     if(draft.start === undefined) draft.start = 0;
     if(!draft.end || draft.end <= 0) draft.end = draft.duration > 0 ? draft.duration : draft.length;
   } else {
-    let defKey = targetSlotId ? (DEFAULT_KEYS[targetSlotId] || "") : "";
-    draft = {
-      name:"", path:"", key: defKey, keyLabel: targetSlotId || "", vk:0, 
-      start:0, end:0, duration:0, length:0, 
-      layer: currentLayer, slotId: targetSlotId
-    };
+    draft = { name:"", path:"", key:"", keyLabel:"", vk:0, start:0, end:0, duration:0, length:0, layer: currentLayer, slotId: targetSlotId };
   }
   $("modalTitle").textContent = t ? "Edit Sound" : (targetSlotId ? `Bind Sound to ${targetSlotId}` : "Add Custom Sound");
-  $("btnSave").textContent = "Save";
-  $("btnDelete").classList.toggle("hidden", !t);
-  $("inName").value = draft.name;
-  updateFileUI();
-  updateKeyUI();
+  $("btnSave").textContent = "Save"; $("btnDelete").classList.toggle("hidden", !t);
+  $("inName").value = draft.name; updateFileUI(); updateKeyUI();
   $("overlay").classList.add("open");
 }
 
@@ -566,7 +531,6 @@ function closeModal(){
 $("btnAdd").onclick = () => openModal(null, null);
 $("btnCancel").onclick = closeModal;
 $("overlay").addEventListener("mousedown", e => { if(e.target === $("overlay")) closeModal(); });
-
 $("btnBrowse").onclick = async () => {
   const r = await api().pick_file();
   if(!r) return;
@@ -579,31 +543,24 @@ $("btnBrowse").onclick = async () => {
 $("btnCapture").onclick = async () => {
   if(capturing){ await api().cancel_capture(); capturing = false; updateKeyUI(); return; }
   capturing = true;
-  const b = $("btnCapture");
-  b.textContent = "Press a Dumbpad key…"; b.classList.add("listening");
+  $("btnCapture").textContent = "Press a Dumbpad key NOW…"; $("btnCapture").classList.add("listening");
   await api().start_capture();
 };
 
 $("inStartRange").addEventListener("input", e => {
-  let v = parseFloat(e.target.value);
-  if(v >= draft.end - 0.1) v = Math.max(0, draft.end - 0.1);
-  draft.start = Math.round(v * 10) / 10;
-  $("inStartRange").value = draft.start; $("inStart").value = draft.start;
-  updateTrimHint();
+  let v = parseFloat(e.target.value); if(v >= draft.end - 0.1) v = Math.max(0, draft.end - 0.1);
+  draft.start = Math.round(v * 10) / 10; $("inStartRange").value = draft.start; $("inStart").value = draft.start; updateTrimHint();
 });
 $("inStart").addEventListener("input", e => {
-  let v = parseFloat(e.target.value);
-  if(isNaN(v) || v < 0) v = 0; if(v >= draft.end - 0.1) v = Math.max(0, draft.end - 0.1);
+  let v = parseFloat(e.target.value); if(isNaN(v) || v < 0) v = 0; if(v >= draft.end - 0.1) v = Math.max(0, draft.end - 0.1);
   draft.start = Math.round(v * 10) / 10; $("inStartRange").value = draft.start; updateTrimHint();
 });
 $("inEndRange").addEventListener("input", e => {
-  let v = parseFloat(e.target.value);
-  if(v <= draft.start + 0.1) v = Math.min(draft.length || 10, draft.start + 0.1);
+  let v = parseFloat(e.target.value); if(v <= draft.start + 0.1) v = Math.min(draft.length || 10, draft.start + 0.1);
   draft.end = Math.round(v * 10) / 10; $("inEndRange").value = draft.end; $("inEnd").value = draft.end; updateTrimHint();
 });
 $("inEnd").addEventListener("input", e => {
-  let v = parseFloat(e.target.value);
-  if(isNaN(v) || v <= 0) return; const max = draft.length > 0 ? draft.length : Infinity;
+  let v = parseFloat(e.target.value); if(isNaN(v) || v <= 0) return; const max = draft.length > 0 ? draft.length : Infinity;
   if(v > max) v = max; if(v <= draft.start + 0.1) v = Math.min(max, draft.start + 0.1);
   draft.end = Math.round(v * 10) / 10; $("inEndRange").value = draft.end; updateTrimHint();
 });
@@ -611,8 +568,7 @@ $("inEnd").addEventListener("input", e => {
 $("btnSave").onclick = async () => {
   if(!draft.path){ toast("Select an audio file first"); return; }
   if(!draft.vk && !draft.key){ toast("Bind a Dumbpad key first"); return; }
-  draft.name = $("inName").value.trim();
-  draft.id = editingId;
+  draft.name = $("inName").value.trim(); draft.id = editingId;
   if(draft.length > 0 && Math.abs(draft.end - draft.length) < 0.08) draft.end = draft.length;
   draft.duration = Math.max(0.1, Math.round((draft.end - draft.start) * 1000) / 1000);
   const r = await api().save_tile(draft);
@@ -627,17 +583,8 @@ $("btnDelete").onclick = async () => {
 };
 
 $("btnStop").onclick = () => api().stop_all();
-
-$("btnExport").onclick = async () => {
-  const r = await api().export_config();
-  if(r && r.ok) toast("Exported to " + r.path); else if(r && r.error) toast(r.error);
-};
-
-$("btnImport").onclick = async () => {
-  const r = await api().import_config();
-  if(r && r.ok){ setTiles(r.tiles); toast("Imported sounds"); }
-  else if(r && r.error) toast(r.error);
-};
+$("btnExport").onclick = async () => { const r = await api().export_config(); if(r && r.ok) toast("Exported"); };
+$("btnImport").onclick = async () => { const r = await api().import_config(); if(r && r.ok) setTiles(r.tiles); };
 
 window.addEventListener("keydown", async e => {
   if(capturing){
@@ -651,8 +598,7 @@ window.addEventListener("keydown", async e => {
 
 window.addEventListener("pywebviewready", async () => {
   const state = await api().get_state();
-  updateRGB(state.rgb);
-  setTiles(state.tiles);
+  updateRGB(state.rgb); setTiles(state.tiles);
 });
 </script>
 </body>
@@ -669,16 +615,13 @@ KEY_TO_VK = {
 }
 for _i in range(1, 25): KEY_TO_VK["f" + str(_i)] = 111 + _i
 
-
 def resolve_vk(tile):
     vk = tile.get("vk")
     if isinstance(vk, int) and vk > 0: return vk
     key = str(tile.get("key", "")).strip().lower()
     if not key: return None
     if key.startswith("vk:"):
-        try:
-            val = int(key[3:])
-            return val if val > 0 else None
+        try: return int(key[3:])
         except ValueError: return None
     if key.startswith("key:"): key = key[4:]
     if key in KEY_TO_VK: return KEY_TO_VK[key]
@@ -687,6 +630,44 @@ def resolve_vk(tile):
         if "a" <= key <= "z": return ord(key.upper())
     return None
 
+def set_qmk_hardware_rgb(hex_color):
+    """Berkomunikasi via Raw HID QMK/VIA untuk memaksa warna hardware"""
+    if not hid: return
+    try:
+        hex_color = hex_color.lstrip('#')
+        r, g, b = tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
+        h, s, v = colorsys.rgb_to_hsv(r/255.0, g/255.0, b/255.0)
+        hq, sq, vq = int(h * 255), int(s * 255), int(v * 255)
+        
+        for devinfo in hid.enumerate():
+            # 0xFF60 adalah Usage Page standar untuk Raw HID VIA/QMK
+            if devinfo.get('usage_page') == 0xFF60:
+                try:
+                    dev = hid.device()
+                    dev.open_path(devinfo['path'])
+                    dev.set_nonblocking(1)
+                    
+                    # Command QMK VIA Lighting Set Value (0x07)
+                    # 1. Matikan rainbow, paksa ke mode Solid (Effect = 1)
+                    buf = bytearray([0] * 33)
+                    buf[1], buf[2], buf[3] = 0x07, 0x01, 0x01
+                    dev.write(buf)
+                    
+                    # 2. Set Warna Hue & Saturation
+                    buf = bytearray([0] * 33)
+                    buf[1], buf[2], buf[3], buf[4] = 0x07, 0x03, hq, sq
+                    dev.write(buf)
+                    
+                    # 3. Set Brightness/Value
+                    buf = bytearray([0] * 33)
+                    buf[1], buf[2], buf[3] = 0x07, 0x00, vq
+                    dev.write(buf)
+                    
+                    dev.close()
+                except Exception:
+                    pass
+    except Exception:
+        pass
 
 class State:
     def __init__(self):
@@ -706,24 +687,8 @@ state = State()
 
 def set_app_id():
     if sys.platform == "win32":
-        try: ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Dumbpad.Soundboard.Utility.1")
+        try: ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Dumbpad.Soundboard")
         except Exception: pass
-
-def apply_window_icon(window):
-    if sys.platform != "win32" or not ICON_PATH or window is None: return
-    try:
-        user32 = ctypes.windll.user32
-        hwnd = 0
-        native = getattr(window, "native", None)
-        if native is not None and getattr(native, "Handle", None) is not None:
-            hwnd = int(native.Handle.ToInt64())
-        if not hwnd: hwnd = user32.FindWindowW(None, "Dumbpad Soundboard")
-        if hwnd:
-            hicon = user32.LoadImageW(None, ICON_PATH, 1, 0, 0, 0x00000010 | 0x00008000)
-            if hicon:
-                user32.SendMessageW(hwnd, 0x0080, 0, hicon)
-                user32.SendMessageW(hwnd, 0x0080, 1, hicon)
-    except Exception: pass
 
 def trigger_hotkey_sync():
     if sys.platform == "win32" and state.hk_thread_id:
@@ -747,8 +712,7 @@ def hotkey_worker():
     registered = {}
 
     def sync():
-        for hk_id in list(registered.keys()):
-            user32.UnregisterHotKey(None, hk_id)
+        for hk_id in list(registered.keys()): user32.UnregisterHotKey(None, hk_id)
         registered.clear()
         with state.lock:
             if state.capturing: return
@@ -770,14 +734,10 @@ def hotkey_worker():
                     if state.capturing: continue
                     matches = [t for t in state.tiles if resolve_vk(t) == vk]
                 for tile in matches: play_tile(tile)
-    for hk_id in list(registered.keys()):
-        user32.UnregisterHotKey(None, hk_id)
+    for hk_id in list(registered.keys()): user32.UnregisterHotKey(None, hk_id)
 
 def init_audio():
-    try:
-        pygame.mixer.pre_init(44100, -16, 2, 512)
-        pygame.mixer.init()
-        pygame.mixer.set_num_channels(48)
+    try: pygame.mixer.pre_init(44100, -16, 2, 512); pygame.mixer.init(); pygame.mixer.set_num_channels(48)
     except Exception: pass
 
 def hydrate_file(path):
@@ -793,22 +753,6 @@ def mci_cmd(cmd):
     err = ctypes.windll.winmm.mciSendStringW(cmd, buf, 511, None)
     return err, buf.value
 
-def probe_mci_length(path):
-    if sys.platform != "win32" or not hydrate_file(path): return 0.0
-    alias = "prb_" + uuid.uuid4().hex[:12]
-    safe_path = path.replace('"', "")
-    err, _ = mci_cmd('open "%s" type mpegvideo alias %s' % (safe_path, alias))
-    if err != 0: err, _ = mci_cmd('open "%s" alias %s' % (safe_path, alias))
-    if err != 0: return 0.0
-    try:
-        mci_cmd("set %s time format milliseconds" % alias)
-        err_len, val = mci_cmd("status %s length" % alias)
-        if err_len == 0 and val.strip().isdigit():
-            ms = int(val.strip())
-            if ms > 0: return round(ms / 1000.0, 3)
-        return 5.0
-    finally: mci_cmd("close %s" % alias)
-
 def play_mci_worker(tile_id, path, start_sec, end_sec, full_length, stop_event):
     alias = "ply_" + uuid.uuid4().hex[:12]
     safe_path = path.replace('"', "")
@@ -818,58 +762,40 @@ def play_mci_worker(tile_id, path, start_sec, end_sec, full_length, stop_event):
     try:
         mci_cmd("set %s time format milliseconds" % alias)
         start_ms = max(0, int(round(start_sec * 1000)))
-        is_trimmed_end = (full_length > 0) and (end_sec < full_length - 0.08)
-
-        if is_trimmed_end:
+        is_trimmed = (full_length > 0) and (end_sec < full_length - 0.08)
+        if is_trimmed:
             end_ms = max(start_ms + 50, int(round(end_sec * 1000)))
             duration = (end_ms - start_ms) / 1000.0
-            err_play, _ = mci_cmd("play %s from %d to %d" % (alias, start_ms, end_ms))
-            if err_play != 0: mci_cmd("play %s from %d" % (alias, start_ms))
+            if mci_cmd("play %s from %d to %d" % (alias, start_ms, end_ms))[0] != 0:
+                mci_cmd("play %s from %d" % (alias, start_ms))
             stop_event.wait(timeout=max(0.05, duration))
         else:
             mci_cmd("play %s from %d" % (alias, start_ms))
             max_wait = max(0.5, (full_length - start_sec) + 1.5)
             deadline = time.monotonic() + max_wait
             while not stop_event.is_set() and time.monotonic() < deadline:
-                err_st, mode = mci_cmd("status %s mode" % alias)
-                if err_st == 0 and mode.strip().lower() == "stopped": break
+                if mci_cmd("status %s mode" % alias)[1].strip().lower() == "stopped": break
                 stop_event.wait(timeout=0.05)
-
-        mci_cmd("stop %s" % alias)
-        push("onStop(%s)" % json.dumps(tile_id))
+        mci_cmd("stop %s" % alias); push("onStop(%s)" % json.dumps(tile_id))
         return True
     finally: mci_cmd("close %s" % alias)
 
 def load_sound(path):
     if not hydrate_file(path): return None
-    cached = state.sounds.get(path)
-    if cached is not None: return cached
+    if path in state.sounds: return state.sounds[path]
     try:
-        snd = pygame.mixer.Sound(path)
-        state.sounds[path] = snd
+        snd = pygame.mixer.Sound(path); state.sounds[path] = snd
         return snd
     except Exception: return None
 
 def clip_length(path):
-    if not hydrate_file(path):
-        state.sounds.pop(path, None)
-        state.mci_lengths.pop(path, None)
-        return 0.0
-    if sys.platform == "win32":
-        cached_mci = state.mci_lengths.get(path)
-        if cached_mci is not None and cached_mci > 0: return cached_mci
-        mci_len = probe_mci_length(path)
-        if mci_len > 0:
-            state.mci_lengths[path] = mci_len
-            return mci_len
+    if not hydrate_file(path): return 0.0
     snd = load_sound(path)
-    if snd is not None: return round(snd.get_length(), 3)
-    return 0.0
+    return round(snd.get_length(), 3) if snd else 0.0
 
 def refresh_tile(tile):
-    length = clip_length(tile.get("path", ""))
-    tile["length"] = length
-    tile["missing"] = length <= 0
+    l = clip_length(tile.get("path", ""))
+    tile["length"], tile["missing"] = l, (l <= 0)
     return tile
 
 def persist():
@@ -881,42 +807,28 @@ def persist():
 def restore():
     if not os.path.exists(DATA_PATH): return
     try:
-        with open(DATA_PATH, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, list):
-            state.tiles = [sanitize(t) for t in data if isinstance(t, dict)]
-            state.rgb = "#7c5cff"
-        else:
-            items = data.get("tiles", [])
-            state.tiles = [sanitize(t) for t in items if isinstance(t, dict)]
-            state.rgb = data.get("rgb", "#7c5cff")
+        with open(DATA_PATH, "r", encoding="utf-8") as f: data = json.load(f)
+        items = data.get("tiles", []) if isinstance(data, dict) else data
+        state.tiles = [sanitize(t) for t in items if isinstance(t, dict)]
+        state.rgb = data.get("rgb", "#7c5cff") if isinstance(data, dict) else "#7c5cff"
     except Exception:
-        state.tiles = []
-        state.rgb = "#7c5cff"
+        state.tiles, state.rgb = [], "#7c5cff"
 
 def sanitize(raw):
     path = str(raw.get("path", ""))
     try: vk_val = int(raw.get("vk", 0))
     except: vk_val = 0
-    
     tile = {
         "id": str(raw.get("id") or uuid.uuid4().hex[:10]),
         "name": str(raw.get("name") or os.path.splitext(os.path.basename(path))[0] or "Sound"),
-        "path": path,
-        "key": str(raw.get("key", "")),
-        "keyLabel": str(raw.get("keyLabel", "")),
-        "vk": vk_val,
-        "start": max(0.0, float(raw.get("start", 0))),
-        "end": max(0.0, float(raw.get("end", 0))),
-        "duration": max(0.0, float(raw.get("duration", 0))),
-        "layer": int(raw.get("layer", 0)),
-        "slotId": str(raw.get("slotId")) if raw.get("slotId") else None
+        "path": path, "key": str(raw.get("key", "")), "keyLabel": str(raw.get("keyLabel", "")),
+        "vk": vk_val, "start": max(0.0, float(raw.get("start", 0))),
+        "end": max(0.0, float(raw.get("end", 0))), "duration": max(0.0, float(raw.get("duration", 0))),
+        "layer": int(raw.get("layer", 0)), "slotId": str(raw.get("slotId")) if raw.get("slotId") else None
     }
-    
     if not tile["vk"]:
         resolved = resolve_vk(tile)
         if resolved: tile["vk"] = resolved
-
     refresh_tile(tile)
     if tile["length"] > 0:
         if tile["end"] <= 0 or tile["end"] > tile["length"] or abs(tile["end"] - tile["length"]) < 0.08:
@@ -926,101 +838,75 @@ def sanitize(raw):
     return tile
 
 def push(js):
-    if state.window is None: return
-    try: state.window.evaluate_js(js)
-    except Exception: pass
+    if state.window:
+        try: state.window.evaluate_js(js)
+        except Exception: pass
 
 def play_tile(tile):
     path = tile["path"]
-    previous = state.channels.pop(tile["id"], None)
-    if previous is not None: previous.stop()
-    prev_stop = state.mci_stops.pop(tile["id"], None)
-    if prev_stop is not None: prev_stop.set()
-
-    length = clip_length(path)
-    if length <= 0: return
-
-    start_sec = max(0.0, float(tile.get("start", 0)))
-    end_sec = float(tile.get("end", 0))
-    if end_sec <= 0 or end_sec > length or abs(end_sec - length) < 0.08:
-        end_sec = length
-    if start_sec >= end_sec: start_sec = 0.0
-
-    play_dur = max(0.05, end_sec - start_sec)
-
+    if tile["id"] in state.channels: state.channels.pop(tile["id"]).stop()
+    if tile["id"] in state.mci_stops: state.mci_stops.pop(tile["id"]).set()
+    l = clip_length(path)
+    if l <= 0: return
+    s, e = max(0.0, float(tile.get("start", 0))), float(tile.get("end", 0))
+    if e <= 0 or e > l or abs(e - l) < 0.08: e = l
+    if s >= e: s = 0.0
+    pd = max(0.05, e - s)
     if sys.platform == "win32":
-        stop_event = threading.Event()
-        state.mci_stops[tile["id"]] = stop_event
-        threading.Thread(
-            target=play_mci_worker,
-            args=(tile["id"], path, start_sec, end_sec, length, stop_event),
-            daemon=True,
-        ).start()
-        push("onPlay(%s,%d)" % (json.dumps(tile["id"]), int((play_dur + 0.3) * 1000)))
+        ev = threading.Event()
+        state.mci_stops[tile["id"]] = ev
+        threading.Thread(target=play_mci_worker, args=(tile["id"], path, s, e, l, ev), daemon=True).start()
+        push("onPlay(%s,%d)" % (json.dumps(tile["id"]), int((pd + 0.3) * 1000)))
         return
-
     snd = load_sound(path)
-    if snd is not None:
-        channel = snd.play(maxtime=int(play_dur * 1000))
-        if channel is not None: state.channels[tile["id"]] = channel
-        push("onPlay(%s,%d)" % (json.dumps(tile["id"]), int(play_dur * 1000)))
-
-def first_path(result):
-    if not result: return None
-    if isinstance(result, (list, tuple)): return result[0] if result else None
-    return result
-
-def dialog_type(kind):
-    file_dialog = getattr(webview, "FileDialog", None)
-    if file_dialog is not None: return getattr(file_dialog, kind)
-    return getattr(webview, kind + "_DIALOG")
+    if snd:
+        ch = snd.play(maxtime=int(pd * 1000))
+        if ch: state.channels[tile["id"]] = ch
+        push("onPlay(%s,%d)" % (json.dumps(tile["id"]), int(pd * 1000)))
 
 class Api:
     def get_state(self):
         with state.lock:
             for t in state.tiles: refresh_tile(t)
+            # Sync RGB fisik saat aplikasi dibuka pertama kali
+            threading.Thread(target=set_qmk_hardware_rgb, args=(state.rgb,), daemon=True).start()
             return {"tiles": state.tiles, "rgb": state.rgb}
 
     def save_settings(self, data):
         with state.lock:
             state.rgb = data.get("rgb", "#7c5cff")
             persist()
+        # Kirim sinyal USB untuk ganti lampu fisik
+        threading.Thread(target=set_qmk_hardware_rgb, args=(state.rgb,), daemon=True).start()
         return True
 
     def pick_file(self):
-        result = state.window.create_file_dialog(
-            dialog_type("OPEN"), allow_multiple=False,
-            file_types=("Audio Files (*.mp3;*.wav;*.ogg;*.flac;*.m4a;*.aac;*.wma)", "All files (*.*)"),
-        )
-        path = first_path(result)
-        if not path: return None
-        length = clip_length(path)
-        if length <= 0: return {"error": "Unsupported or unreadable audio file"}
-        return {"path": path, "length": length, "name": os.path.splitext(os.path.basename(path))[0]}
+        ft = getattr(webview, "FileDialog", None)
+        dialog = getattr(ft, "OPEN") if ft else getattr(webview, "OPEN_DIALOG")
+        res = state.window.create_file_dialog(dialog, allow_multiple=False, file_types=("Audio Files (*.mp3;*.wav;*.ogg;*.flac)", "All files (*.*)"))
+        p = res[0] if isinstance(res, (list, tuple)) and res else res
+        if not p: return None
+        if clip_length(p) <= 0: return {"error": "Unsupported audio"}
+        return {"path": p, "length": clip_length(p), "name": os.path.splitext(os.path.basename(p))[0]}
 
     def start_capture(self):
         with state.lock: state.capturing = True
-        trigger_hotkey_sync()
-        return True
+        trigger_hotkey_sync(); return True
 
     def cancel_capture(self):
         with state.lock: state.capturing = False
-        trigger_hotkey_sync()
-        return True
+        trigger_hotkey_sync(); return True
 
     def save_tile(self, data):
-        path = str(data.get("path", ""))
-        if clip_length(path) <= 0: return {"error": "Could not load that audio file"}
+        if clip_length(str(data.get("path", ""))) <= 0: return {"error": "Bad audio file"}
         with state.lock:
             raw = dict(data)
             raw["id"] = raw.get("id") or uuid.uuid4().hex[:10]
             tile = sanitize(raw)
             replaced = False
-            for i, existing in enumerate(state.tiles):
-                if existing["id"] == tile["id"]:
-                    state.tiles[i] = tile
-                    replaced = True
-                    break
+            for i, ex in enumerate(state.tiles):
+                if ex["id"] == tile["id"]:
+                    state.tiles[i] = tile; replaced = True; break
             if not replaced: state.tiles.append(tile)
             persist()
         trigger_hotkey_sync()
@@ -1029,10 +915,8 @@ class Api:
     def delete_tile(self, tile_id):
         with state.lock:
             state.tiles = [t for t in state.tiles if t["id"] != tile_id]
-            channel = state.channels.pop(tile_id, None)
-            if channel is not None: channel.stop()
-            stop_ev = state.mci_stops.pop(tile_id, None)
-            if stop_ev is not None: stop_ev.set()
+            if tile_id in state.channels: state.channels.pop(tile_id).stop()
+            if tile_id in state.mci_stops: state.mci_stops.pop(tile_id).set()
             persist()
         trigger_hotkey_sync()
         return {"tiles": state.tiles}
@@ -1046,67 +930,51 @@ class Api:
         try: pygame.mixer.stop()
         except: pass
         state.channels.clear()
-        for stop_ev in list(state.mci_stops.values()): stop_ev.set()
-        state.mci_stops.clear()
-        push("onStopAll()")
-        return True
+        for ev in state.mci_stops.values(): ev.set()
+        state.mci_stops.clear(); push("onStopAll()"); return True
 
     def export_config(self):
-        result = state.window.create_file_dialog(
-            dialog_type("SAVE"), save_filename="config.json", file_types=("JSON (*.json)",),
-        )
-        path = first_path(result)
-        if not path: return None
-        if not path.lower().endswith(".json"): path += ".json"
+        ft = getattr(webview, "FileDialog", None)
+        dialog = getattr(ft, "SAVE") if ft else getattr(webview, "SAVE_DIALOG")
+        res = state.window.create_file_dialog(dialog, save_filename="config.json", file_types=("JSON (*.json)",))
+        p = res[0] if isinstance(res, (list, tuple)) and res else res
+        if not p: return None
+        if not p.lower().endswith(".json"): p += ".json"
         try:
             keys = ("id", "name", "path", "key", "keyLabel", "vk", "start", "end", "duration", "layer", "slotId")
-            export = [{k: t[k] for k in keys if k in t} for t in state.tiles]
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump({"version": 2, "tiles": export, "rgb": state.rgb}, f, indent=2, ensure_ascii=False)
-        except Exception as exc: return {"error": "Export failed: " + str(exc)}
-        return {"ok": True, "path": os.path.basename(path)}
+            exp = [{k: t[k] for k in keys if k in t} for t in state.tiles]
+            with open(p, "w", encoding="utf-8") as f: json.dump({"version": 2, "tiles": exp, "rgb": state.rgb}, f, indent=2)
+        except Exception as e: return {"error": str(e)}
+        return {"ok": True, "path": os.path.basename(p)}
 
     def import_config(self):
-        result = state.window.create_file_dialog(
-            dialog_type("OPEN"), allow_multiple=False, file_types=("JSON (*.json)", "All files (*.*)"),
-        )
-        path = first_path(result)
-        if not path: return None
+        ft = getattr(webview, "FileDialog", None)
+        dialog = getattr(ft, "OPEN") if ft else getattr(webview, "OPEN_DIALOG")
+        res = state.window.create_file_dialog(dialog, allow_multiple=False, file_types=("JSON (*.json)", "All files (*.*)"))
+        p = res[0] if isinstance(res, (list, tuple)) and res else res
+        if not p: return None
         try:
-            with open(path, "r", encoding="utf-8") as f: data = json.load(f)
-            items = data.get("tiles", []) if isinstance(data, dict) else data
-            tiles = [sanitize(t) for t in items if isinstance(t, dict)]
-            rgb_val = data.get("rgb", "#7c5cff") if isinstance(data, dict) else "#7c5cff"
-        except Exception as exc: return {"error": "Import failed: " + str(exc)}
+            with open(p, "r", encoding="utf-8") as f: d = json.load(f)
+            it = d.get("tiles", []) if isinstance(d, dict) else d
+            t_list = [sanitize(t) for t in it if isinstance(t, dict)]
+            r_val = d.get("rgb", "#7c5cff") if isinstance(d, dict) else "#7c5cff"
+        except Exception as e: return {"error": str(e)}
         with state.lock:
-            state.tiles = tiles
-            state.rgb = rgb_val
-            state.channels.clear()
-            for stop_ev in list(state.mci_stops.values()): stop_ev.set()
-            state.mci_stops.clear()
-            persist()
-        trigger_hotkey_sync()
+            state.tiles = t_list; state.rgb = r_val
+            state.channels.clear(); 
+            for ev in state.mci_stops.values(): ev.set()
+            state.mci_stops.clear(); persist()
+        trigger_hotkey_sync(); threading.Thread(target=set_qmk_hardware_rgb, args=(state.rgb,), daemon=True).start()
         return {"ok": True, "tiles": state.tiles}
 
 def main():
-    set_app_id()
-    init_audio()
-    restore()
-    hk_thread = threading.Thread(target=hotkey_worker, daemon=True)
-    hk_thread.start()
-    state.hk_ready.wait(timeout=2.0)
-    state.window = webview.create_window(
-        "Dumbpad Soundboard", html=HTML, js_api=Api(), width=1100, height=800,
-        min_size=(760, 560), background_color="#0b0d12",
-    )
-    start_kwargs = {"func": lambda: apply_window_icon(state.window)}
-    if ICON_PATH and "icon" in inspect.signature(webview.start).parameters:
-        start_kwargs["icon"] = ICON_PATH
-    webview.start(**start_kwargs)
-    stop_hotkeys()
-    hk_thread.join(timeout=1.0)
+    set_app_id(); init_audio(); restore()
+    t = threading.Thread(target=hotkey_worker, daemon=True); t.start(); state.hk_ready.wait(2.0)
+    state.window = webview.create_window("Dumbpad Soundboard", html=HTML, js_api=Api(), width=1100, height=800, min_size=(760, 560), background_color="#0b0d12")
+    start_kwargs = {}
+    if ICON_PATH and "icon" in inspect.signature(webview.start).parameters: start_kwargs["icon"] = ICON_PATH
+    webview.start(**start_kwargs); stop_hotkeys(); t.join(1.0)
     try: pygame.mixer.quit()
     except: pass
 
-if __name__ == "__main__":
-    main()
+if __name__ == "__main__": main()
