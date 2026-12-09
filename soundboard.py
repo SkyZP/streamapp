@@ -17,7 +17,7 @@ RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)
 DATA_PATH = os.path.join(APP_DIR, "soundboard_data.json")
 
 # GANTI BAGIAN INI AGAR APLIKASI BISA CEK UPDATE DI GITHUB ANDA
-GITHUB_REPO = "NamaGithubAnda/NamaRepoAnda"
+GITHUB_REPO = "skyzp/streamapp"
 
 def get_current_version():
     v_path = os.path.join(RES_DIR, "version.txt")
